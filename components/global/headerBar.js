@@ -126,6 +126,23 @@ export const HeaderBar = ({
             ]
         }
 
+        // Pokédex Specific Tab Bar
+        else if (directory === "Pokedex"){
+            return [
+                {
+                    title: "Pokédex",
+                    onClick: (() => setActiveTabBar("Pokédex"))
+                },
+                {
+                    title: "Back to Projects",
+                    onClick: (() => {
+                        setActiveTabBar("Ongoing Projects")
+                        router.push("/showcases/projects/menu")
+                    })
+                }
+            ]
+        }
+
         else if (directory === "foodbusinessgroup"){
             return null
         }

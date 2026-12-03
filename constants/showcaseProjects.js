@@ -80,6 +80,16 @@ export const PROJECTS = [
         route: "/showcases/projects/warhammer",
     },
     {
+        id: "pokedex",
+        group: "live",
+        title: "Pokédex Explorer",
+        image: `${ICONS}/Pokedex.svg`, fit: "cover",
+        blurb: "Every Pokémon's stats, natures, moves, abilities, evolutions and games, with Pokémon Champions stat planning. Filter and sort by anything, and compare three side by side.",
+        tags: ["React", "PokéAPI"],
+        status: "beta",
+        route: "/showcases/projects/pokedex",
+    },
+    {
         id: "candybox",
         group: "live",
         title: "Candy Box 3",
