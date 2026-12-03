@@ -1,0 +1,28 @@
+{
+  "_about": "Every market MarketWatchr rates. Read by the Python pipeline (scripts/marketWatchr) and the website (server/helpers/marketData.mjs). Add a market here, run the pipeline, and it shows up on the site. 'symbol' is the Yahoo Finance ticker; sectors use the ETF that tracks them. 'news' is the Google News search for its headlines. 'calendar': 'stock' counts trading days, 'crypto' counts every day.",
+  "signal": { "symbol": "^VIX", "name": "VIX (expected volatility)" },
+  "markets": [
+    { "id": "sp500",      "symbol": "^GSPC",   "name": "S&P 500",                "group": "Indexes", "calendar": "stock",  "news": "\"S&P 500\" stock market" },
+    { "id": "nasdaq",     "symbol": "^IXIC",   "name": "Nasdaq Composite",       "group": "Indexes", "calendar": "stock",  "news": "Nasdaq stocks" },
+    { "id": "dow",        "symbol": "^DJI",    "name": "Dow Jones",              "group": "Indexes", "calendar": "stock",  "news": "\"Dow Jones\" stocks" },
+    { "id": "russell",    "symbol": "^RUT",    "name": "Russell 2000 (small caps)", "group": "Indexes", "calendar": "stock", "news": "\"Russell 2000\" OR \"small cap stocks\"" },
+
+    { "id": "gpus",       "symbol": "SMH",     "name": "GPUs & Semiconductors",  "group": "Sectors", "calendar": "stock",  "news": "Nvidia OR semiconductor OR \"chip stocks\" OR GPU" },
+    { "id": "tech",       "symbol": "XLK",     "name": "Technology",             "group": "Sectors", "calendar": "stock",  "news": "\"tech stocks\"" },
+    { "id": "comms",      "symbol": "XLC",     "name": "Communication & Media",  "group": "Sectors", "calendar": "stock",  "news": "Meta OR Alphabet OR Netflix stock" },
+    { "id": "consumer",   "symbol": "XLY",     "name": "Consumer Discretionary", "group": "Sectors", "calendar": "stock",  "news": "\"consumer spending\" OR \"retail stocks\" OR Amazon OR Tesla stock" },
+    { "id": "staples",    "symbol": "XLP",     "name": "Consumer Staples",       "group": "Sectors", "calendar": "stock",  "news": "\"consumer staples\" stocks" },
+    { "id": "financials", "symbol": "XLF",     "name": "Banks & Financials",     "group": "Sectors", "calendar": "stock",  "news": "\"bank stocks\" OR \"financial stocks\"" },
+    { "id": "energy",     "symbol": "XLE",     "name": "Energy & Oil",           "group": "Sectors", "calendar": "stock",  "news": "\"oil prices\" OR \"energy stocks\"" },
+    { "id": "health",     "symbol": "XLV",     "name": "Healthcare",             "group": "Sectors", "calendar": "stock",  "news": "\"healthcare stocks\" OR \"pharma stocks\"" },
+    { "id": "industrials","symbol": "XLI",     "name": "Industrials",            "group": "Sectors", "calendar": "stock",  "news": "\"industrial stocks\" OR Boeing OR Caterpillar stock" },
+    { "id": "utilities",  "symbol": "XLU",     "name": "Utilities",              "group": "Sectors", "calendar": "stock",  "news": "\"utility stocks\"" },
+    { "id": "realestate", "symbol": "XLRE",    "name": "Real Estate",            "group": "Sectors", "calendar": "stock",  "news": "\"real estate stocks\" OR REITs OR \"mortgage rates\"" },
+
+    { "id": "nvidia",     "symbol": "NVDA",    "name": "Nvidia",                 "group": "Stocks",  "calendar": "stock",  "news": "Nvidia stock" },
+
+    { "id": "gold",       "symbol": "GLD",     "name": "Gold",                   "group": "Other",   "calendar": "stock",  "news": "\"gold prices\"" },
+    { "id": "bonds",      "symbol": "TLT",     "name": "Long-term Treasuries",   "group": "Other",   "calendar": "stock",  "news": "\"Treasury yields\" OR \"bond market\"" },
+    { "id": "bitcoin",    "symbol": "BTC-USD", "name": "Bitcoin",                "group": "Other",   "calendar": "crypto", "news": "Bitcoin price" }
+  ]
+}

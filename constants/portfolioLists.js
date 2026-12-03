@@ -1,6 +1,7 @@
 const onGoing = (router) => [
     "Boardgame Master AI", 
     "BetBot",
+    {title: "MarketWatchr", onClick: () => router.push("/showcases/projects/marketwatchr"), manualOnClick: true},
     "CandyBox 3",
     {title: "Nightreign Build Calculator", onClick: () => router.push("/showcases/projects/nightreign"), manualOnClick: true},
     {title: "Warhammer 40k Army Tester", onClick: () => router.push("/showcases/projects/warhammer"), manualOnClick: true},

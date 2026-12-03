@@ -131,6 +131,16 @@ export const PROJECTS = [
         route: "/showcases/projects/betbot",
     },
     {
+        id: "marketwatchr",
+        group: "ai",
+        title: "MarketWatchr",
+        image: `${ICONS}/MarketWatchr.svg`, fit: "cover",
+        blurb: "Rates stock indexes, sectors (GPUs, banks, oil...), gold, bonds and Bitcoin as Safe, Smart, Unsafe or Perilous for today, this week and this month, from decades of price history and twice-daily financial news.",
+        tags: ["Yahoo Finance", "SQLite", "Google News", "Gemini"],
+        status: "live",
+        route: "/showcases/projects/marketwatchr",
+    },
+    {
         id: "dnd",
         group: "ai",
         title: "Dungeons, Dragons, and AI",

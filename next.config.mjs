@@ -7,6 +7,8 @@ const nextConfig = {
     // The BetBot's analysis reads the NBA history files from disk at request time, so Vercel has to be told to ship them
     outputFileTracingIncludes: {
       "/api/betBot/analyze": ["./constants/projects/betBot/nbaHistory/**/*"],
+      // MarketWatchr's model reads the market list, price history and news snapshot from disk (not market.db itself)
+      "/api/marketWatchr/predict": ["./constants/projects/marketWatchr/*.json"],
     },
   },
   webpack: (config) => {
