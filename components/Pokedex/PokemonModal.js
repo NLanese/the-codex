@@ -1,14 +1,14 @@
 import React, { useMemo, useState } from "react";
 import ReactModal from "react-modal";
-import { OstrichButton, OstrichTabBar, FormText } from "@ostrich_development/ostrich-components";
+import { OstrichButton, OstrichTabBar, FormText, OstrichSelectionBox } from "@ostrich_development/ostrich-components";
 
 import StatPlanner, { NaturePicker } from "./StatPlanner";
 import {
-    buttonProps, tabBarProps, Types, TypeBadge, StatBar,
+    buttonProps, tabBarProps, Types, TypeBadge, StatBar, SectionHeading,
     ink, lime, limeDeep, muted, text, line, wash, card, boost, cut, font, STAT_COLORS,
 } from "./pokedexTheme";
 import {
-    spriteUrl, dexLabel, displayName, METHODS, capitalize, sum, splitShared,
+    spriteUrl, dexLabel, displayName, methodLabels, capitalize, sum, splitShared, CHAMPIONS_MOVE_BIT,
 } from "../../constants/projects/pokedex/dexData";
 import {
     STAT_LABELS, NEUTRAL_NATURE, naturedStats, championsMaxStats, championsStats, getNature,
@@ -17,6 +17,16 @@ import {
 export const MAX_OPEN = 3
 export const DEFAULT_BUILD = { nature: NEUTRAL_NATURE, sp: [0, 0, 0, 0, 0, 0] }
 
+// Order moves are grouped by in the Moves section (types not listed go last, alphabetically)
+const MOVE_TYPE_ORDER = [
+    "normal", "grass", "water", "fire", "electric", "flying", "rock", "ground", "ice",
+    "bug", "poison", "fighting", "psychic", "dark", "steel", "dragon", "fairy", "ghost",
+]
+const typeRank = (type) => {
+    const i = MOVE_TYPE_ORDER.indexOf(type)
+    return i === -1 ? MOVE_TYPE_ORDER.length : i
+}
+
 const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
 const BEST = limeDeep
 
@@ -24,6 +34,18 @@ const BEST = limeDeep
 const bestOf = (vals) => (vals.length > 1 ? Math.max(...vals) : null)
 
 // One section of the modal: a heading across every column, then one cell per Pokémon
+// One Pokémon's cell in the comparison grid; a line separates each Pokémon from the one before it
+const COLUMN_GAP = 18
+function columnCell(i, count) {
+    return {
+        minWidth: 0,
+        alignSelf: "stretch",
+        paddingLeft: i > 0 ? COLUMN_GAP : 0,
+        paddingRight: i < count - 1 ? COLUMN_GAP : 0,
+        borderLeft: i > 0 ? "1px solid #cdd2e0" : "none",
+    }
+}
+
 // (no title: just the divider, for sections that title themselves)
 function Section({ title, right, children }) {
     return (
@@ -32,10 +54,10 @@ function Section({ title, right, children }) {
                 gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap",
                 padding: title || right ? "14px 0 8px" : "6px 0 0", borderTop: `1px solid ${line}`, marginTop: 6,
             }}>
-                {title && <span style={{ fontSize: 15, fontWeight: 800, color: ink }}>{title}</span>}
+                {title && <SectionHeading>{title}</SectionHeading>}
                 {right}
             </div>
-            {React.Children.map(children, (c) => <div style={{ minWidth: 0 }}>{c}</div>)}
+            {React.Children.map(children, (c, i) => <div style={columnCell(i, React.Children.count(children))}>{c}</div>)}
         </>
     )
 }
@@ -71,28 +93,76 @@ function StatRows({ values, max, colorFor, highlight, total, highlightTotal, ext
     )
 }
 
-// Evolution line as a vertical list; the open Pokémon is highlighted and the rest can be added
-function EvoLine({ node, current, dex, onOpen, depth = 0 }) {
+// One Pokémon in an evolution line (the open one is dark; clicking another adds it to the modal)
+function EvoButton({ node, current, dex, onOpen }) {
     const main = dex.mainByDex.get(node.s)
     const isCurrent = node.s === current
     return (
+        <OstrichButton
+            {...buttonProps(isCurrent ? "dark" : "light", { padding: "3px 10px 3px 4px", fontSize: 13 })}
+            imgSrc={main ? spriteUrl(main) : undefined}
+            imgAlt=""
+            imageStyle={{ width: 34, height: 34, imageRendering: "pixelated" }}
+            contentStyle={{ display: "flex", alignItems: "center", gap: 4 }}
+            label={node.n}
+            onClick={() => main && !isCurrent && onOpen(main.slug)}
+        />
+    )
+}
+
+// Some methods list several options ("Level up at Eterna Forest / Pinwheel Forest / ...");
+// show the first and keep the rest in the tooltip
+const shortHow = (how) => (how || "Evolves").split(" / ")[0]
+
+// Arrow between stages, with how it evolves written under it
+function EvoArrow({ how }) {
+    return (
+        <span title={how} style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", flexShrink: 0, maxWidth: 120 }}>
+            <span style={{ fontSize: 16, color: muted, lineHeight: 1 }}>→</span>
+            {how && <span style={{ fontSize: 11, color: muted, textAlign: "center", lineHeight: 1.25 }}>{shortHow(how)}</span>}
+        </span>
+    )
+}
+
+// The rest of a line after `node`, all on one row. A branch (like Eevee's) becomes one group
+// with each option and how to get it.
+function EvoRest({ node, current, dex, onOpen }) {
+    if (!node.to.length) return null
+    if (node.to.length === 1) {
+        const child = node.to[0]
+        return (
+            <>
+                <EvoArrow how={child.how || "Evolves"} />
+                <EvoButton node={child} current={current} dex={dex} onOpen={onOpen} />
+                <EvoRest node={child} current={current} dex={dex} onOpen={onOpen} />
+            </>
+        )
+    }
+    return (
         <>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: depth * 16, marginBottom: 4 }}>
-                {depth > 0 && <span style={{ fontSize: 11, color: muted, minWidth: 0, maxWidth: 110 }}>↳ {node.how || "Evolves"}</span>}
-                <OstrichButton
-                    {...buttonProps(isCurrent ? "dark" : "light", { padding: "3px 10px 3px 4px", fontSize: 13 })}
-                    imgSrc={main ? spriteUrl(main) : undefined}
-                    imgAlt=""
-                    imageStyle={{ width: 34, height: 34, imageRendering: "pixelated" }}
-                    contentStyle={{ display: "flex", alignItems: "center", gap: 4 }}
-                    label={node.n}
-                    onClick={() => main && !isCurrent && onOpen(main.slug)}
-                />
-            </div>
-            {node.to.map((child) => (
-                <EvoLine key={child.s} node={child} current={current} dex={dex} onOpen={onOpen} depth={depth + 1} />
-            ))}
+            <EvoArrow />
+            <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 8, padding: 6, border: `1px dashed ${line}`, borderRadius: 10 }}>
+                {node.to.map((child) => (
+                    <span key={child.s} style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-start", gap: 2 }}>
+                        <span title={child.how} style={{ fontSize: 11, color: muted, maxWidth: 160, lineHeight: 1.25 }}>{shortHow(child.how)}</span>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                            <EvoButton node={child} current={current} dex={dex} onOpen={onOpen} />
+                            <EvoRest node={child} current={current} dex={dex} onOpen={onOpen} />
+                        </span>
+                    </span>
+                ))}
+            </span>
         </>
+    )
+}
+
+// A whole evolution line on one row
+function EvoLine({ node, current, dex, onOpen }) {
+    return (
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <EvoButton node={node} current={current} dex={dex} onOpen={onOpen} />
+            <EvoRest node={node} current={current} dex={dex} onOpen={onOpen} />
+        </div>
     )
 }
 
@@ -127,10 +197,21 @@ function GamesByGen({ games, versions, shared }) {
     )
 }
 
-function MoveTable({ rows }) {
+// How this Pokémon learns a move: "Level up (Lv. 16), TM / TR / HM, Egg move"
+function learnText(m) {
+    return methodLabels(m.bits)
+        .map((l) => (l === "Level up" && m.level !== null && m.level !== undefined
+            ? `Level up (${m.level === 0 ? "on evolution" : `Lv. ${m.level}`})`
+            : l))
+        .join(", ")
+}
+
+// Moves list. Clicking a move opens its details underneath (click again to close).
+function MoveTable({ rows, expanded, onToggle }) {
     if (!rows.length) return <div style={{ fontSize: 13, color: muted, padding: "8px 0" }}>No moves match.</div>
+    const cell = { padding: "5px 8px" }
     return (
-        <div style={{ maxHeight: 360, overflowY: "auto", border: `1px solid ${line}`, borderRadius: 10, backgroundColor: card }}>
+        <div style={{ maxHeight: 420, overflowY: "auto", border: `1px solid ${line}`, borderRadius: 10, backgroundColor: card }}>
             <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
                 <thead>
                     <tr>
@@ -140,15 +221,45 @@ function MoveTable({ rows }) {
                     </tr>
                 </thead>
                 <tbody>
-                    {rows.map((m) => (
-                        <tr key={m.idx} style={{ borderTop: `1px solid ${line}`, verticalAlign: "top" }} title={`${capitalize(m.cat || "")}${m.pp ? ` · ${m.pp} PP` : ""}`}>
-                            <td style={{ padding: "5px 8px", fontWeight: 600 }}>{m.name}</td>
-                            <td style={{ padding: "5px 8px" }}>{m.type ? <TypeBadge type={m.type} small /> : "—"}</td>
-                            <td style={{ padding: "5px 8px", textAlign: "right" }}>{m.power ?? "—"}</td>
-                            <td style={{ padding: "5px 8px", textAlign: "right", whiteSpace: "nowrap" }}>{m.acc ? `${m.acc}%` : "—"}</td>
-                            <td style={{ padding: "5px 8px", fontSize: 12, color: muted, lineHeight: 1.35, minWidth: 140 }}>{m.effect || "—"}</td>
-                        </tr>
-                    ))}
+                    {rows.map((m) => {
+                        const open = expanded.has(m.idx)
+                        return (
+                            <React.Fragment key={m.idx}>
+                                <tr
+                                    onClick={() => onToggle(m.idx)}
+                                    aria-expanded={open}
+                                    style={{ borderTop: `1px solid ${line}`, verticalAlign: "top", cursor: "pointer", backgroundColor: open ? "#f3f1fc" : card }}
+                                >
+                                    <td style={{ ...cell, fontWeight: 600, whiteSpace: "nowrap" }}>
+                                        <span style={{ display: "inline-block", width: 12, color: muted, fontSize: 10 }}>{open ? "▼" : "▶"}</span>
+                                        {m.name}
+                                    </td>
+                                    <td style={cell}>{m.type ? <TypeBadge type={m.type} small /> : "—"}</td>
+                                    <td style={{ ...cell, textAlign: "right" }}>{m.power ?? "—"}</td>
+                                    <td style={{ ...cell, textAlign: "right", whiteSpace: "nowrap" }}>{m.acc ? `${m.acc}%` : "—"}</td>
+                                    <td style={{ ...cell, fontSize: 12, color: muted, lineHeight: 1.35, minWidth: 140 }}>{m.effect || "—"}</td>
+                                </tr>
+                                {open && (
+                                    <tr style={{ backgroundColor: "#f3f1fc" }}>
+                                        <td colSpan={5} style={{ padding: "4px 12px 10px 28px" }}>
+                                            <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 12, rowGap: 4, fontSize: 12.5, lineHeight: 1.4 }}>
+                                                <span style={{ color: muted, fontWeight: 700 }}>Learned by</span>
+                                                <span>{learnText(m) || "—"}</span>
+                                                <span style={{ color: muted, fontWeight: 700 }}>Category</span>
+                                                <span>{capitalize(m.cat || "") || "—"}{m.pp ? ` · ${m.pp} PP` : ""}</span>
+                                                {m.desc && m.desc !== m.effect && (
+                                                    <>
+                                                        <span style={{ color: muted, fontWeight: 700 }}>In game</span>
+                                                        <span style={{ fontStyle: "italic" }}>{m.desc}</span>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                )}
+                            </React.Fragment>
+                        )
+                    })}
                 </tbody>
             </table>
         </div>
@@ -166,8 +277,17 @@ export default function PokemonModal({
     const [natures, setNatures] = useState({})
     const [level, setLevel] = useState(50)
     const [moveQuery, setMoveQuery] = useState("")
-    const [moveMethod, setMoveMethod] = useState("All")
-    const [moveScope, setMoveScope] = useState("All moves")
+    const [moveCats, setMoveCats] = useState([])        // Physical / Special / Status toggles; none = all
+    const [champsMoves, setChampsMoves] = useState(false) // only moves usable in Pokémon Champions
+    const [openMoves, setOpenMoves] = useState(new Set()) // "slug:moveIndex" rows that are expanded
+    const toggleCat = (c) => setMoveCats((all) => (all.includes(c) ? all.filter((x) => x !== c) : [...all, c]))
+    const toggleMove = (slug, idx) => setOpenMoves((all) => {
+        const key = `${slug}:${idx}`
+        const next = new Set(all)
+        if (next.has(key)) next.delete(key)
+        else next.add(key)
+        return next
+    })
 
     const natureOf = (slug) => natures[slug] || NEUTRAL_NATURE
     const buildOf = (slug) => builds[slug] || DEFAULT_BUILD
@@ -184,20 +304,15 @@ export default function PokemonModal({
     const games = useMemo(() => splitShared(list.map((p) => p.gameSet)), [slugs.join("|"), dex])
     const sharedGames = list.length > 1 ? new Set(games.shared) : null
 
-    function movesFor(p, column) {
-        const bit = METHODS.find((m) => m.label === moveMethod)?.bit || 0
+    function movesFor(p) {
         const q = moveQuery.trim().toLowerCase()
-        let ids = null
-        if (list.length > 1 && moveScope === "Shared by all") ids = new Set(moves.shared)
-        if (list.length > 1 && moveScope === "Only this one") ids = new Set(moves.only[column])
         return p.moves
-            .filter(([idx]) => !ids || ids.has(idx))
             .map(([idx, bits, lvl]) => ({ ...dex.moves[idx], idx, bits, level: lvl }))
-            .filter((m) => m.name && (!bit || m.bits & bit) && (!q || m.name.toLowerCase().includes(q) || (m.type || "").includes(q)))
-            .sort((a, b) => a.name.localeCompare(b.name))
+            .filter((m) => m.name && (!moveCats.length || moveCats.includes(m.cat)) && (!champsMoves || m.bits & CHAMPIONS_MOVE_BIT) && (!q || m.name.toLowerCase().includes(q) || (m.type || "").includes(q)))
+            .sort((a, b) => typeRank(a.type) - typeRank(b.type) || a.name.localeCompare(b.name))   // type, then name
     }
 
-    const columns = `repeat(${Math.max(list.length, 1)}, minmax(${isMobile ? 280 : 300}px, 1fr))`
+    const columns = `repeat(${Math.max(list.length, 1)}, minmax(${(isMobile ? 280 : 300) + COLUMN_GAP}px, 1fr))`
 
     return (
         <ReactModal
@@ -239,11 +354,12 @@ export default function PokemonModal({
 
             {/* Columns */}
             <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
-                <div style={{ display: "grid", gridTemplateColumns: columns, columnGap: 18, alignItems: "start", paddingBottom: 10 }}>
+                <div style={{ display: "grid", gridTemplateColumns: columns, columnGap: 0, alignItems: "start", paddingBottom: 10 }}>
 
                     {/* Header per Pokémon */}
-                    {list.map((p) => (
-                        <div key={p.slug} style={{ position: "relative", backgroundColor: card, border: `1px solid ${line}`, borderRadius: 14, padding: 12, display: "flex", gap: 12, alignItems: "center" }}>
+                    {list.map((p, c) => (
+                        <div key={p.slug} style={columnCell(c, list.length)}>
+                        <div style={{ position: "relative", backgroundColor: card, border: `1px solid ${line}`, borderRadius: 14, padding: 12, display: "flex", gap: 12, alignItems: "center" }}>
                             <img src={spriteUrl(p, true)} alt="" width={96} height={96} style={{ objectFit: "contain", flexShrink: 0 }} />
                             <div style={{ minWidth: 0 }}>
                                 <div style={{ fontSize: 12, color: muted }}>
@@ -262,6 +378,7 @@ export default function PokemonModal({
                                 aria-label={`Remove ${displayName(p)}`}
                                 onClick={() => onRemove(p.slug)}
                             />
+                        </div>
                         </div>
                     ))}
 
@@ -330,6 +447,75 @@ export default function PokemonModal({
                         ))}
                     </Section>
 
+                    <Section
+                        title="Moves"
+                        right={
+                            <span style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", flex: 1 }}>
+                                <span style={{ flex: "1 1 180px", maxWidth: 260 }}>
+                                    <FormText
+                                        fieldObj={{ id: "moveSearch", type: "text", placeholder: "Search moves or types...", required: false }}
+                                        currentValue={moveQuery}
+                                        onChange={(u) => setMoveQuery(u.value)}
+                                        style={{ boxShadow: "none", border: "none", padding: 0, margin: 0, backgroundColor: "transparent", width: "100%" }}
+                                        inputStyle={{ fontFamily: font, fontSize: 13, border: `1px solid ${line}`, borderRadius: 8, padding: "6px 10px", width: "100%", boxSizing: "border-box", backgroundColor: card }}
+                                    />
+                                </span>
+                                {["physical", "special", "status"].map((c) => {
+                                    const on = moveCats.includes(c)
+                                    return (
+                                        <OstrichButton
+                                            key={c}
+                                            {...buttonProps(on ? "dark" : "light", { padding: "6px 14px", fontSize: 13 })}
+                                            labelStyle={{ fontFamily: font, fontSize: 13, fontWeight: 700, color: on ? lime : text }}
+                                            label={capitalize(c)}
+                                            aria-pressed={on}
+                                            onClick={() => toggleCat(c)}
+                                        />
+                                    )
+                                })}
+                                <OstrichSelectionBox
+                                    option="Champions legal only"
+                                    selected={champsMoves}
+                                    singleOption={false}
+                                    markerType="box"
+                                    onSelect={() => setChampsMoves(!champsMoves)}
+                                    style={{ alignItems: "center", marginLeft: 6 }}
+                                    markerAreaStyle={{ height: "auto" }}
+                                    markerStyle={{ width: 20, height: 20, minWidth: 20, minHeight: 20, margin: 0, padding: 0, borderRadius: 5, borderWidth: 1.5, borderColor: "#b9bfd3", backgroundColor: card }}
+                                    selectedMarkerStyle={{ backgroundColor: ink, borderColor: ink }}
+                                    labelStyle={{ fontFamily: font, fontSize: 13, fontWeight: 600, color: text, margin: 0, paddingLeft: 8, whiteSpace: "nowrap" }}
+                                />
+                            </span>
+                        }
+                    >
+                        {list.map((p, c) => {
+                            const rows = movesFor(p)
+                            const noChampsMoves = champsMoves && !p.moves.some((mv) => mv[1] & CHAMPIONS_MOVE_BIT)
+                            return (
+                                <div key={p.slug}>
+                                    <div style={{ fontSize: 13, marginBottom: 6 }}>
+                                        <b>{p.moves.length}</b> moves total
+                                        {list.length > 1 && <span style={{ color: muted }}> · {moves.shared.length} shared by all · {moves.only[c].length} only this one</span>}
+                                        {p.borrowed ? <span style={{ color: muted }}> · same as its main form</span> : null}
+                                    </div>
+                                    {noChampsMoves ? (
+                                        <div style={{ fontSize: 13, color: muted, padding: "6px 0" }}>
+                                            {dex.hasChampionsMoves
+                                                ? `PokéAPI doesn't have ${displayName(p)}'s Champions moves yet.`
+                                                : "Champions move lists aren't in the data yet. Re-run node scripts/pokedex/syncPokedex.mjs to add them."}
+                                        </div>
+                                    ) : (
+                                        <MoveTable
+                                            rows={rows}
+                                            expanded={new Set([...openMoves].filter((k) => k.startsWith(`${p.slug}:`)).map((k) => Number(k.split(":")[1])))}
+                                            onToggle={(idx) => toggleMove(p.slug, idx)}
+                                        />
+                                    )}
+                                </div>
+                            )
+                        })}
+                    </Section>
+
                     <Section title="Evolution">
                         {list.map((p) => (
                             <div key={p.slug}>
@@ -349,55 +535,6 @@ export default function PokemonModal({
                                 {p.games.length ? <GamesByGen games={p.games} versions={dex.versions} shared={sharedGames} /> : <span style={{ fontSize: 13, color: muted }}>PokéAPI doesn't list any games yet.</span>}
                             </div>
                         ))}
-                    </Section>
-
-                    <Section
-                        title="Moves"
-                        right={
-                            <span style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", flex: 1 }}>
-                                <span style={{ flex: "1 1 180px", maxWidth: 260 }}>
-                                    <FormText
-                                        fieldObj={{ id: "moveSearch", type: "text", placeholder: "Search moves or types...", required: false }}
-                                        currentValue={moveQuery}
-                                        onChange={(u) => setMoveQuery(u.value)}
-                                        style={{ boxShadow: "none", border: "none", padding: 0, margin: 0, backgroundColor: "transparent", width: "100%" }}
-                                        inputStyle={{ fontFamily: font, fontSize: 13, border: `1px solid ${line}`, borderRadius: 8, padding: "6px 10px", width: "100%", boxSizing: "border-box", backgroundColor: card }}
-                                    />
-                                </span>
-                                <OstrichTabBar
-                                    {...tabBarProps}
-                                    tabs={["All", ...METHODS.slice(0, 4).map((m) => m.label)]}
-                                    value={moveMethod}
-                                    startingTabByTitle={moveMethod}
-                                    onTabClick={(t) => setMoveMethod(typeof t === "string" ? t : t.title)}
-                                    aria-label="How the move is learned"
-                                />
-                                {list.length > 1 && (
-                                    <OstrichTabBar
-                                        {...tabBarProps}
-                                        tabs={["All moves", "Shared by all", "Only this one"]}
-                                        value={moveScope}
-                                        startingTabByTitle={moveScope}
-                                        onTabClick={(t) => setMoveScope(typeof t === "string" ? t : t.title)}
-                                        aria-label="Which moves"
-                                    />
-                                )}
-                            </span>
-                        }
-                    >
-                        {list.map((p, c) => {
-                            const rows = movesFor(p, c)
-                            return (
-                                <div key={p.slug}>
-                                    <div style={{ fontSize: 13, marginBottom: 6 }}>
-                                        <b>{p.moves.length}</b> moves total
-                                        {list.length > 1 && <span style={{ color: muted }}> · {moves.shared.length} shared by all · {moves.only[c].length} only this one</span>}
-                                        {p.borrowed ? <span style={{ color: muted }}> · same as its main form</span> : null}
-                                    </div>
-                                    <MoveTable rows={rows} />
-                                </div>
-                            )
-                        })}
                     </Section>
                 </div>
             </div>

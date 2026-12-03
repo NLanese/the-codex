@@ -82,6 +82,19 @@ export const cardStyle = {
     cursor: "default",
 }
 
+// Heading for each section of the Pokémon modal: small uppercase label with an accent bar,
+// so it reads differently from the content under it (ability names, move names...)
+export function SectionHeading({ children, style }) {
+    return (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8, ...style }}>
+            <span aria-hidden style={{ width: 4, height: 16, borderRadius: 2, background: `linear-gradient(180deg, ${violet}, ${ink})`, flexShrink: 0 }} />
+            <span style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1.3, textTransform: "uppercase", color: inkSoft, whiteSpace: "nowrap" }}>
+                {children}
+            </span>
+        </span>
+    )
+}
+
 // Small sentence-case label with a hairline after it
 export function SectionLabel({ children, right, style }) {
     return (

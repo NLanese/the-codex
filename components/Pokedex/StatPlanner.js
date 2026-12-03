@@ -4,7 +4,7 @@ import {
     STAT_SHORT, NATURES, CHAMPIONS, EMPTY_SPREAD, NEUTRAL_NATURE, championsStats,
     setStatPoints, parseStatPoints, typeStatPoints, spRemaining, natureLabel, getNature,
 } from "../../constants/projects/pokedex/statMath";
-import { buttonProps, muted, text, line, wash, ink, lime, card, boost, cut, STAT_COLORS, font } from "./pokedexTheme";
+import { buttonProps, muted, text, line, wash, ink, lime, card, boost, cut, STAT_COLORS, font, SectionHeading } from "./pokedexTheme";
 
 // Nature picker shared by the planner and the natured stats (an OstrichDropDown)
 export function NaturePicker({ value, onChange, style }) {
@@ -73,16 +73,17 @@ export default function StatPlanner({ base, build, onChange, title = "Pokémon C
 
     return (
         <div style={{ fontFamily: font, color: text }}>
-            <div style={{ display: "grid", gridTemplateColumns: "38px 54px minmax(80px, 1fr) auto", alignItems: "center", columnGap: 10, rowGap: 6 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "38px 54px minmax(80px, 1fr) 40px auto", alignItems: "center", columnGap: 10, rowGap: 6 }}>
+                {/* Columns: stat | points box | slider | final stat (right next to the slider) | spare room for "SP left" */}
+
                 {/* Title, centred over the nature picker */}
-                <span style={{ gridColumn: 3, textAlign: "center", fontSize: 15, fontWeight: 800, color: ink }}>{title}</span>
-                <span />
+                <span style={{ gridColumn: 3, textAlign: "center" }}><SectionHeading>{title}</SectionHeading></span>
 
                 {/* Nature picker lined up with the sliders; points left + reset beside it */}
                 <span style={{ gridColumn: 3, minWidth: 0 }}>
                     <NaturePicker value={nature} onChange={(name) => update({ nature: name })} style={{ width: "100%" }} />
                 </span>
-                <span style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
+                <span style={{ gridColumn: "4 / 6", display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-start" }}>
                     <span style={{
                         padding: "5px 10px", borderRadius: 999, fontSize: 13, fontWeight: 700, whiteSpace: "nowrap",
                         backgroundColor: remaining === 0 ? ink : wash, color: remaining === 0 ? lime : text, border: `1px solid ${line}`,
@@ -96,7 +97,7 @@ export default function StatPlanner({ base, build, onChange, title = "Pokémon C
                     const color = i === n.up ? boost : i === n.down ? cut : text
                     return (
                         <React.Fragment key={i}>
-                            <span style={{ fontSize: 13, fontWeight: 700, color }}>
+                            <span style={{ gridColumn: 1, fontSize: 13, fontWeight: 700, color }}>
                                 {STAT_SHORT[i]}{i === n.up ? "+" : i === n.down ? "−" : ""}
                             </span>
                             <FormText

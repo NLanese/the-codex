@@ -27,7 +27,9 @@ export const METHODS = [
     { id: "egg", bit: 4, label: "Egg move" },
     { id: "tutor", bit: 8, label: "Move tutor" },
     { id: "other", bit: 16, label: "Other" },
+    { id: "champions", bit: 32, label: "In Pokémon Champions" },
 ]
+export const CHAMPIONS_MOVE_BIT = 32
 export const methodLabels = (bits) => METHODS.filter((m) => bits & m.bit).map((m) => m.label)
 
 export const capitalize = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "")
@@ -136,6 +138,8 @@ export function prepareDex(raw) {
         bySlug,
         mainByDex,
         championsIndex,
+        // false until the data is synced with Champions move lists (scripts/pokedex/syncPokedex.mjs)
+        hasChampionsMoves: pokemon.some((p) => p.moves.some((m) => m[1] & 32)),
         maxGen,
         maxDex: Math.max(1, ...pokemon.map((p) => p.dex)),
     }
