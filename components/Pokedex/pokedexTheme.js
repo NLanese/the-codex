@@ -113,11 +113,11 @@ export function Types({ types, small }) {
     )
 }
 
-// Horizontal bar scaled against `max`
-export function StatBar({ value, max = 255, color = violet, height = 8 }) {
+// Horizontal bar scaled against `max` (values above max just fill it)
+export function StatBar({ value, max = 255, color = violet, height = 8, track = wash }) {
     const pct = Math.max(2, Math.min(100, (value / max) * 100))
     return (
-        <div style={{ flex: 1, height, backgroundColor: wash, borderRadius: height, overflow: "hidden", minWidth: 30 }}>
+        <div style={{ flex: 1, height, backgroundColor: track, borderRadius: height, overflow: "hidden", minWidth: 30 }}>
             <div style={{ width: `${pct}%`, height: "100%", backgroundColor: color, borderRadius: height }} />
         </div>
     )

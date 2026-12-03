@@ -215,56 +215,79 @@ export default function Pokedex() {
 
     function renderControls() {
         const sortLabel = `Sort: ${SORT_KEYS.find((k) => k.id === sort.key)?.label || "Dex number"}`
+        const clearFilters = () => setFilters({ ...DEFAULT_FILTERS, text: filters.text, megas: filters.megas, championsOnly: filters.championsOnly })
+        const group = { display: "flex", alignItems: "center", gap: 12 }
         return (
-            <div style={{ ...cardStyle, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-                <SearchPicker
-                    options={searchOptions}
-                    onPick={openPokemon}
-                    onQuery={(t) => setFilters((f) => ({ ...f, text: t }))}
-                    placeholder="Search by name or dex number..."
-                    style={{ flex: "0 1 300px", minWidth: 200 }}
-                />
-                <OstrichButton
-                    {...buttonProps(activeFilters ? "dark" : "lime", { padding: "10px 22px", fontSize: 16 })}
-                    label={activeFilters ? `Filters (${activeFilters} on)` : "Filters"}
-                    onClick={() => setFiltersOpen(true)}
-                />
-                <OstrichButton
-                    {...buttonProps("light")}
-                    label="Clear"
-                    disabled={!activeFilters}
-                    onClick={() => setFilters({ ...DEFAULT_FILTERS, text: filters.text, megas: filters.megas, championsOnly: filters.championsOnly })}
-                />
-                <ToolbarToggle label="Show Megas" checked={filters.megas} onChange={(megas) => setFilters((f) => ({ ...f, megas }))} />
-                <ToolbarToggle label="Champions roster only" checked={filters.championsOnly} onChange={(championsOnly) => setFilters((f) => ({ ...f, championsOnly }))} />
-                <OstrichDropDown
-                    rounded
-                    noShadow
-                    labelChanges
-                    label={sortLabel}
-                    drawers={SORT_KEYS.map((k) => `Sort: ${k.label}`)}
-                    onDrawerClick={(d) => {
-                        const label = typeof d === "string" ? d : d?.title
-                        const key = SORT_KEYS.find((k) => `Sort: ${k.label}` === label)
-                        if (key) setSort({ key: key.id, dir: key.id === "dex" || key.id === "name" || key.id === "type" ? "asc" : "desc" })
-                    }}
-                    maxMenuHeight={320}
-                    style={{ minWidth: 175, minHeight: 38, border: `1px solid ${line}`, borderRadius: 8, backgroundColor: card }}
-                    labelStyle={{ fontFamily: font, fontSize: 14, fontWeight: 600, color: text }}
-                    activeStyle={{ backgroundColor: card, borderRadius: 8 }}
-                    drawerStyle={{ backgroundColor: card, borderColor: line }}
-                    hoverDrawerStyle={{ backgroundColor: "#e3e7f3" }}
-                    drawerLabelStyle={{ fontFamily: font, fontSize: 13, color: text, fontWeight: 500 }}
-                    menuStyle={{ zIndex: 20 }}
-                />
-                <OstrichButton
-                    {...buttonProps("light")}
-                    label={sort.dir === "asc" ? "↑ Low to high" : "↓ High to low"}
-                    onClick={() => setSort({ ...sort, dir: sort.dir === "asc" ? "desc" : "asc" })}
-                />
-                <span style={{ marginLeft: "auto", fontSize: 14, color: muted }}>
-                    Showing <b style={{ color: text }}>{results.length.toLocaleString()}</b>
-                </span>
+            <div style={{ ...cardStyle, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "14px 20px" }}>
+
+                {/* Search + filters */}
+                <div style={{ ...group, flex: "1 1 420px", flexWrap: "wrap", rowGap: 12 }}>
+                    <SearchPicker
+                        options={searchOptions}
+                        onPick={openPokemon}
+                        onQuery={(t) => setFilters((f) => ({ ...f, text: t }))}
+                        placeholder="Search by name or dex number..."
+                        style={{ flex: "1 1 220px", maxWidth: 320, minWidth: 0 }}
+                    />
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, flexShrink: 0 }}>
+                        <OstrichButton
+                            {...buttonProps(activeFilters ? "dark" : "lime", { padding: "10px 22px", fontSize: 16 })}
+                            label={activeFilters ? `Filters (${activeFilters} on)` : "Filters"}
+                            onClick={() => setFiltersOpen(true)}
+                        />
+                        <OstrichButton
+                            {...buttonProps("ghost", { padding: "0 4px", fontSize: 12 })}
+                            labelStyle={{ fontFamily: font, fontSize: 12, fontWeight: 600, color: activeFilters ? ink : "#b9bfd3", textDecoration: activeFilters ? "underline" : "none" }}
+                            label="Clear filters"
+                            disabled={!activeFilters}
+                            disabledStyle={{ cursor: "default", opacity: 1, backgroundColor: "transparent", border: "1px solid transparent", boxShadow: "none" }}
+                            onClick={clearFilters}
+                        />
+                    </div>
+
+                    {/* Divider */}
+                    {!isMobile && <span aria-hidden style={{ alignSelf: "stretch", width: 1, backgroundColor: line, margin: "0 6px", flexShrink: 0 }} />}
+
+                    {/* Toggles */}
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8, flexShrink: 0 }}>
+                        <ToolbarToggle label="Show Megas" checked={filters.megas} onChange={(megas) => setFilters((f) => ({ ...f, megas }))} />
+                        <ToolbarToggle label="Champions roster only" checked={filters.championsOnly} onChange={(championsOnly) => setFilters((f) => ({ ...f, championsOnly }))} />
+                    </div>
+                </div>
+
+                {/* Sort + count */}
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, marginLeft: "auto" }}>
+                    <div style={{ ...group, gap: 8 }}>
+                        <OstrichDropDown
+                            rounded
+                            noShadow
+                            labelChanges
+                            label={sortLabel}
+                            drawers={SORT_KEYS.map((k) => `Sort: ${k.label}`)}
+                            onDrawerClick={(d) => {
+                                const label = typeof d === "string" ? d : d?.title
+                                const key = SORT_KEYS.find((k) => `Sort: ${k.label}` === label)
+                                if (key) setSort({ key: key.id, dir: key.id === "dex" || key.id === "name" || key.id === "type" ? "asc" : "desc" })
+                            }}
+                            maxMenuHeight={320}
+                            style={{ minWidth: 190, minHeight: 38, border: `1px solid ${line}`, borderRadius: 8, backgroundColor: card }}
+                            labelStyle={{ fontFamily: font, fontSize: 14, fontWeight: 600, color: text }}
+                            activeStyle={{ backgroundColor: card, borderRadius: 8 }}
+                            drawerStyle={{ backgroundColor: card, borderColor: line }}
+                            hoverDrawerStyle={{ backgroundColor: "#e3e7f3" }}
+                            drawerLabelStyle={{ fontFamily: font, fontSize: 13, color: text, fontWeight: 500 }}
+                            menuStyle={{ zIndex: 20 }}
+                        />
+                        <OstrichButton
+                            {...buttonProps("light")}
+                            label={sort.dir === "asc" ? "↑ Low to high" : "↓ High to low"}
+                            onClick={() => setSort({ ...sort, dir: sort.dir === "asc" ? "desc" : "asc" })}
+                        />
+                    </div>
+                    <span style={{ fontSize: 13, color: muted }}>
+                        Showing <b style={{ color: text }}>{results.length.toLocaleString()}</b> Pokémon
+                    </span>
+                </div>
             </div>
         )
     }
@@ -371,7 +394,7 @@ export default function Pokedex() {
     return (
         <OstrichTheme theme={POKEDEX_THEME}>
             <div style={{ fontFamily: font, color: text, backgroundColor: "#eef1f8", minHeight: "100vh" }}>
-                <div style={{ maxWidth: 1400, margin: "0 auto", padding: "16px 2.5% 110px", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
+                <div style={{ maxWidth: 1400, margin: "0 auto", padding: "40px 2.5% 110px", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
                     {renderHeader()}
                     <div>{renderBody()}</div>
                     <div style={{ fontSize: 12, color: muted, textAlign: "center" }}>

@@ -11,7 +11,7 @@ import {
     spriteUrl, dexLabel, displayName, METHODS, capitalize, sum, splitShared,
 } from "../../constants/projects/pokedex/dexData";
 import {
-    STAT_LABELS, NEUTRAL_NATURE, naturedStats, championsMaxStats, championsMinStats, championsStats, getNature,
+    STAT_LABELS, NEUTRAL_NATURE, naturedStats, championsMaxStats, championsStats, getNature,
 } from "../../constants/projects/pokedex/statMath";
 
 export const MAX_OPEN = 3
@@ -41,19 +41,32 @@ function Section({ title, right, children }) {
 }
 
 // A list of stat rows with bars; `highlight[i]` marks the best value in that row
-function StatRows({ values, max, colorFor, highlight, total, highlightTotal }) {
+// extra: an optional column on the right, { label, values, highlight } (used for Champions max)
+function StatRows({ values, max, colorFor, highlight, total, highlightTotal, extra }) {
     return (
-        <div style={{ display: "grid", gridTemplateColumns: "58px 36px 1fr", alignItems: "center", columnGap: 8, rowGap: 5 }}>
+        <div style={{ display: "grid", gridTemplateColumns: extra ? "58px 36px 1fr 118px" : "58px 36px 1fr", alignItems: "center", columnGap: 8, rowGap: 5 }}>
+            {extra && (
+                <>
+                    <span /><span /><span />
+                    <span style={{ fontSize: 11, fontWeight: 700, color: muted, textAlign: "center", textTransform: "uppercase", letterSpacing: 0.3, whiteSpace: "nowrap" }}>{extra.label}</span>
+                </>
+            )}
             {values.map((v, i) => (
                 <React.Fragment key={i}>
                     <span style={{ fontSize: 13, fontWeight: 700, color: colorFor ? colorFor(i) : text }}>{STAT_LABELS[i]}</span>
                     <span style={{ fontSize: 14, textAlign: "right", fontWeight: highlight?.[i] ? 800 : 600, color: highlight?.[i] ? BEST : text, fontVariantNumeric: "tabular-nums" }}>{v}</span>
                     <StatBar value={v} max={max} color={STAT_COLORS[i]} />
+                    {extra && (
+                        <span style={{ fontSize: 14, textAlign: "center", fontWeight: 800, color: extra.highlight?.[i] ? BEST : text, fontVariantNumeric: "tabular-nums" }}>
+                            {extra.values[i]}
+                        </span>
+                    )}
                 </React.Fragment>
             ))}
             <span style={{ fontSize: 13, fontWeight: 800, paddingTop: 4 }}>Total</span>
             <span style={{ fontSize: 15, textAlign: "right", fontWeight: 800, paddingTop: 4, color: highlightTotal ? BEST : text }}>{total}</span>
             <span />
+            {extra && <span />}
         </div>
     )
 }
@@ -162,7 +175,6 @@ export default function PokemonModal({
 
     // Rows for every comparison
     const natured = list.map((p) => naturedStats(p.base, natureOf(p.slug), level))
-    const minC = list.map((p) => championsMinStats(p.base))
     const maxC = list.map((p) => championsMaxStats(p.base))
     const builtStats = list.map((p) => championsStats(p.base, buildOf(p.slug).sp, buildOf(p.slug).nature))
     const bestRow = (rows) => STAT_LABELS.map((_, i) => bestOf(rows.map((r) => r[i])))
@@ -277,31 +289,14 @@ export default function PokemonModal({
                                         colorFor={(i) => (i === n.up ? boost : i === n.down ? cut : text)}
                                         highlight={bestRow(natured).map((b, i) => b !== null && natured[c][i] === b)}
                                         total={sum(natured[c])} highlightTotal={bestTotal(natured) === sum(natured[c])}
+                                        extra={{
+                                            label: "Champions max",
+                                            values: maxC[c],
+                                            highlight: bestRow(maxC).map((b, i) => b !== null && maxC[c][i] === b),
+                                        }}
                                     />
-                                    <div style={{ fontSize: 12, color: muted, marginTop: 6 }}>Perfect IVs, no training.</div>
-                                </div>
-                            )
-                        })}
-                    </Section>
-
-                    <Section title="Pokémon Champions min – max">
-                        {list.map((p, c) => {
-                            const top = bestRow(maxC)
-                            return (
-                                <div key={p.slug}>
-                                    <div style={{ display: "grid", gridTemplateColumns: "58px 1fr", rowGap: 5, columnGap: 8, fontSize: 14 }}>
-                                        {STAT_LABELS.map((label, i) => (
-                                            <React.Fragment key={label}>
-                                                <span style={{ fontSize: 13, fontWeight: 700 }}>{label}</span>
-                                                <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                                                    <span style={{ color: muted }}>{minC[c][i]} – </span>
-                                                    <b style={{ color: top[i] !== null && maxC[c][i] === top[i] ? BEST : text }}>{maxC[c][i]}</b>
-                                                </span>
-                                            </React.Fragment>
-                                        ))}
-                                    </div>
                                     <div style={{ fontSize: 12, color: muted, marginTop: 6, lineHeight: 1.4 }}>
-                                        Max: 32 Stat Points and a nature that boosts it. Min: none, and a nature that lowers it.
+                                        Perfect IVs, no training. Champions max: Lv. 50, 32 Stat Points and a nature that boosts that stat.
                                     </div>
                                 </div>
                             )
