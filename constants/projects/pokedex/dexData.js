@@ -124,6 +124,13 @@ export function prepareDex(raw) {
         }
     })
 
+    // Can Mega Evolve: a Mega exists for this exact form ("charizard" -> "charizard-mega-x",
+    // "tatsugiri-droopy" -> "tatsugiri-droopy-mega"). Megas themselves count too.
+    const megaSlugs = pokemon.filter((p) => p.isMega).map((p) => p.slug)
+    pokemon.forEach((p) => {
+        p.canMega = p.isMega || megaSlugs.some((m) => m.startsWith(`${p.slug}-mega`))
+    })
+
     const bySlug = new Map(pokemon.map((p) => [p.slug, p]))
     const mainByDex = new Map()
     pokemon.forEach((p) => {
@@ -178,7 +185,7 @@ export const DEFAULT_FILTERS = {
     gens: [],               // generation the species was introduced in
     games: [],              // version indexes
     gameMode: "any",        // any | all
-    evo: "any",             // any | hasPre | hasEvo | final | notFinal | single | stage1 | stage2 | stage3
+    evo: "any",             // any | hasPre | hasEvo | final | notFinal | single | stage1 | stage2 | stage3 | canMega
     line: "",               // evolution line contains this name
     abilities: [],          // ability indexes (has any of them)
     hiddenOnly: false,      // ...as its hidden ability
@@ -286,6 +293,7 @@ export function filterPokemon(list, f, display) {
             case "stage1": if (e.stage !== 1 || e.single) return false; break
             case "stage2": if (e.stage !== 2) return false; break
             case "stage3": if (e.stage !== 3) return false; break
+            case "canMega": if (!p.canMega) return false; break
             default: break
         }
         if (line && !e.line.some((n) => n.toLowerCase().includes(line))) return false

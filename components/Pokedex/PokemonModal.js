@@ -197,6 +197,22 @@ function GamesByGen({ games, versions, shared }) {
     )
 }
 
+// Physical / Special / Status label shown in each move's row
+const CATEGORY_STYLE = {
+    physical: { bg: "#fde4d6", fg: "#b5471b", label: "Physical" },
+    special: { bg: "#dde7fd", fg: "#2c55b8", label: "Special" },
+    status: { bg: "#e9eaf0", fg: "#555a70", label: "Status" },
+}
+function CategoryBadge({ cat }) {
+    const c = CATEGORY_STYLE[cat]
+    if (!c) return <span style={{ color: muted }}>—</span>
+    return (
+        <span style={{ display: "inline-block", padding: "2px 7px", borderRadius: 6, fontSize: 11, fontWeight: 700, backgroundColor: c.bg, color: c.fg, whiteSpace: "nowrap" }}>
+            {c.label}
+        </span>
+    )
+}
+
 // How this Pokémon learns a move: "Level up (Lv. 16), TM / TR / HM, Egg move"
 function learnText(m) {
     return methodLabels(m.bits)
@@ -207,16 +223,17 @@ function learnText(m) {
 }
 
 // Moves list. Clicking a move opens its details underneath (click again to close).
-function MoveTable({ rows, expanded, onToggle }) {
+// maxWidth: used when only one Pokémon is open, so the table doesn't stretch across the whole modal
+function MoveTable({ rows, expanded, onToggle, maxWidth }) {
     if (!rows.length) return <div style={{ fontSize: 13, color: muted, padding: "8px 0" }}>No moves match.</div>
     const cell = { padding: "5px 8px" }
     return (
-        <div style={{ maxHeight: 420, overflowY: "auto", border: `1px solid ${line}`, borderRadius: 10, backgroundColor: card }}>
+        <div style={{ maxHeight: 420, maxWidth, overflowY: "auto", border: `1px solid ${line}`, borderRadius: 10, backgroundColor: card }}>
             <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
                 <thead>
                     <tr>
-                        {["Move", "Type", "Pow.", "Acc.", "Effect"].map((h, i) => (
-                            <th key={h} style={{ position: "sticky", top: 0, zIndex: 1, backgroundColor: wash, padding: "6px 8px", textAlign: i === 2 || i === 3 ? "right" : "left", fontSize: 12, color: muted }}>{h}</th>
+                        {["Move", "Type", "Category", "Pow.", "Acc.", "Effect"].map((h, i) => (
+                            <th key={h} style={{ position: "sticky", top: 0, zIndex: 1, backgroundColor: wash, padding: "6px 8px", textAlign: i === 3 || i === 4 ? "right" : "left", fontSize: 12, color: muted }}>{h}</th>
                         ))}
                     </tr>
                 </thead>
@@ -235,18 +252,19 @@ function MoveTable({ rows, expanded, onToggle }) {
                                         {m.name}
                                     </td>
                                     <td style={cell}>{m.type ? <TypeBadge type={m.type} small /> : "—"}</td>
+                                    <td style={cell}><CategoryBadge cat={m.cat} /></td>
                                     <td style={{ ...cell, textAlign: "right" }}>{m.power ?? "—"}</td>
                                     <td style={{ ...cell, textAlign: "right", whiteSpace: "nowrap" }}>{m.acc ? `${m.acc}%` : "—"}</td>
                                     <td style={{ ...cell, fontSize: 12, color: muted, lineHeight: 1.35, minWidth: 140 }}>{m.effect || "—"}</td>
                                 </tr>
                                 {open && (
                                     <tr style={{ backgroundColor: "#f3f1fc" }}>
-                                        <td colSpan={5} style={{ padding: "4px 12px 10px 28px" }}>
+                                        <td colSpan={6} style={{ padding: "4px 12px 10px 28px" }}>
                                             <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 12, rowGap: 4, fontSize: 12.5, lineHeight: 1.4 }}>
                                                 <span style={{ color: muted, fontWeight: 700 }}>Learned by</span>
                                                 <span>{learnText(m) || "—"}</span>
-                                                <span style={{ color: muted, fontWeight: 700 }}>Category</span>
-                                                <span>{capitalize(m.cat || "") || "—"}{m.pp ? ` · ${m.pp} PP` : ""}</span>
+                                                <span style={{ color: muted, fontWeight: 700 }}>PP</span>
+                                                <span>{m.pp ?? "—"}</span>
                                                 {m.desc && m.desc !== m.effect && (
                                                     <>
                                                         <span style={{ color: muted, fontWeight: 700 }}>In game</span>
@@ -507,6 +525,7 @@ export default function PokemonModal({
                                     ) : (
                                         <MoveTable
                                             rows={rows}
+                                            maxWidth={list.length === 1 ? 860 : undefined}
                                             expanded={new Set([...openMoves].filter((k) => k.startsWith(`${p.slug}:`)).map((k) => Number(k.split(":")[1])))}
                                             onToggle={(idx) => toggleMove(p.slug, idx)}
                                         />
