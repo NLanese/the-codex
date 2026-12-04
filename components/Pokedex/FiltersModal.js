@@ -152,16 +152,16 @@ export default function FiltersModal({ isOpen, onClose, dex, filters, setFilters
         return (
             <>
                 <Choice
-                    id="types" title="Type" multi perRow={isMobile ? 3 : 6}
-                    options={TYPES.map((t) => ({ tag: capitalize(t), value: t }))}
-                    value={filters.types}
-                    onChange={(types) => set({ types })}
-                />
-                <Choice
                     id="typeMode" title="Match types" perRow={3}
                     options={[{ tag: "Any of these", value: "any" }, { tag: "All of these", value: "all" }, { tag: "Exactly these", value: "only" }]}
                     value={[filters.typeMode]}
                     onChange={([typeMode]) => typeMode && set({ typeMode })}
+                />
+                <Choice
+                    id="types" title="Type" multi perRow={isMobile ? 3 : 6}
+                    options={TYPES.map((t) => ({ tag: capitalize(t), value: t }))}
+                    value={filters.types}
+                    onChange={(types) => set({ types })}
                 />
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 18 }}>
                     <NumberField id="dexMin" title="Dex number from" placeholder="1" value={filters.dexMin} onChange={(dexMin) => set({ dexMin })} />

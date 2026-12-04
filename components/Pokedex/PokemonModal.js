@@ -468,8 +468,8 @@ export default function PokemonModal({
                     <Section
                         title="Moves"
                         right={
-                            <span style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", flex: 1 }}>
-                                <span style={{ flex: "1 1 180px", maxWidth: 260 }}>
+                            <span style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", flex: isMobile ? "1 1 100%" : 1 }}>
+                                <span style={isMobile ? { flex: "1 1 100%" } : { flex: "1 1 180px", maxWidth: 260 }}>
                                     <FormText
                                         fieldObj={{ id: "moveSearch", type: "text", placeholder: "Search moves or types...", required: false }}
                                         currentValue={moveQuery}
@@ -478,6 +478,8 @@ export default function PokemonModal({
                                         inputStyle={{ fontFamily: font, fontSize: 13, border: `1px solid ${line}`, borderRadius: 8, padding: "6px 10px", width: "100%", boxSizing: "border-box", backgroundColor: card }}
                                     />
                                 </span>
+                                {/* Physical / Special / Status always stay together (their own row on phones) */}
+                                <span style={{ display: "inline-flex", gap: 8, flexWrap: "nowrap", flex: isMobile ? "1 1 100%" : "0 0 auto" }}>
                                 {["physical", "special", "status"].map((c) => {
                                     const on = moveCats.includes(c)
                                     return (
@@ -491,6 +493,7 @@ export default function PokemonModal({
                                         />
                                     )
                                 })}
+                                </span>
                                 <OstrichSelectionBox
                                     option="Champions legal only"
                                     selected={champsMoves}
