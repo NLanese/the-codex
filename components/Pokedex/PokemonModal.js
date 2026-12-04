@@ -10,6 +10,7 @@ import {
 import {
     spriteUrl, dexLabel, displayName, methodLabels, capitalize, sum, splitShared, CHAMPIONS_MOVE_BIT,
 } from "../../constants/projects/pokedex/dexData";
+import { defensiveMatchups, multiplierLabel } from "../../constants/projects/pokedex/typeChart";
 import {
     STAT_LABELS, NEUTRAL_NATURE, naturedStats, championsMaxStats, championsStats, getNature,
 } from "../../constants/projects/pokedex/statMath";
@@ -210,6 +211,50 @@ function CategoryBadge({ cat }) {
         <span style={{ display: "inline-block", padding: "2px 7px", borderRadius: 6, fontSize: 11, fontWeight: 700, backgroundColor: c.bg, color: c.fg, whiteSpace: "nowrap" }}>
             {c.label}
         </span>
+    )
+}
+
+// Weaknesses and resistances: every attacking type with its damage multiplier against these types
+const MATCHUP_STYLE = {
+    4: { bg: "#d1293d", fg: "white" },
+    2: { bg: "#fbd3d8", fg: "#a3172a" },
+    1: { bg: "transparent", fg: "#9aa0b4" },
+    0.5: { bg: "#d4f2df", fg: "#17804a" },
+    0.25: { bg: "#1f9d5c", fg: "white" },
+    0: { bg: "#2b2a3d", fg: "white" },
+}
+function TypeMatchups({ types }) {
+    const matchups = defensiveMatchups(types)
+    const weak = MOVE_TYPE_ORDER.filter((t) => matchups[t] > 1)
+    const immune = MOVE_TYPE_ORDER.filter((t) => matchups[t] === 0)
+    return (
+        <div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(66px, 1fr))", gap: 6 }}>
+                {MOVE_TYPE_ORDER.map((t) => {
+                    const m = matchups[t]
+                    const st = MATCHUP_STYLE[m] || MATCHUP_STYLE[1]
+                    return (
+                        <div key={t} title={`${capitalize(t)} moves do ${multiplierLabel(m)} damage`} style={{
+                            display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "5px 2px",
+                            borderRadius: 8, border: `1px solid ${line}`, backgroundColor: card,
+                        }}>
+                            <TypeBadge type={t} small />
+                            <span style={{
+                                minWidth: 30, textAlign: "center", fontSize: 13, fontWeight: 800, borderRadius: 6, padding: "1px 6px",
+                                backgroundColor: st.bg, color: st.fg,
+                            }}>
+                                {multiplierLabel(m)}
+                            </span>
+                        </div>
+                    )
+                })}
+            </div>
+            <div style={{ fontSize: 12, color: muted, marginTop: 8, lineHeight: 1.45 }}>
+                {weak.length ? <>Weak to <b style={{ color: "#a3172a" }}>{weak.map((t) => `${capitalize(t)}${matchups[t] === 4 ? " (4×)" : ""}`).join(", ")}</b>. </> : "No weaknesses. "}
+                {immune.length ? <>Immune to <b style={{ color: text }}>{immune.map(capitalize).join(", ")}</b>. </> : null}
+                Based on type only; abilities like Levitate aren't counted.
+            </div>
+        </div>
     )
 }
 
@@ -463,6 +508,10 @@ export default function PokemonModal({
                                 ))}
                             </div>
                         ))}
+                    </Section>
+
+                    <Section title="Type matchups">
+                        {list.map((p) => <TypeMatchups key={p.slug} types={p.types} />)}
                     </Section>
 
                     <Section

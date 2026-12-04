@@ -1,14 +1,16 @@
 import React, { useMemo, useState } from "react";
 import { OstrichDropDown, OstrichButton } from "@ostrich_development/ostrich-components";
 import { buttonProps, font, line, text, muted, card } from "./pokedexTheme";
+import { plainText } from "../../constants/projects/pokedex/dexData";
 
 // Type-ahead search built on OstrichDropDown. Picks show as removable chips underneath.
 //
 // options:  [{ value, label }]        selected: [value]        onChange(nextSelected)
 // onPick:   use instead of onChange to just react to a pick (no chips), e.g. "open this Pokémon"
 // onQuery:  called with the text as the person types (the page search uses this to filter the list)
+// prefixOnly: suggest only names that start with the text (otherwise starts-with first, then contains)
 export default function SearchPicker({
-    options, selected = [], onChange, onPick, onQuery, placeholder = "Search...", maxResults = 40, style,
+    options, selected = [], onChange, onPick, onQuery, placeholder = "Search...", maxResults = 40, style, prefixOnly = false,
 }) {
     const [query, setQuery] = useState("")
     const byLabel = useMemo(() => new Map(options.map((o) => [o.label, o])), [options])
@@ -16,20 +18,20 @@ export default function SearchPicker({
 
     // Only hand the dropdown a short list of matches (some lists have 900+ moves)
     const drawers = useMemo(() => {
-        const q = query.trim().toLowerCase()
+        const q = plainText(query.trim())
         if (!q) return []
         const chosen = new Set(selected)
         const starts = []
         const contains = []
         for (const o of options) {
             if (chosen.has(o.value)) continue
-            const l = o.label.toLowerCase()
+            const l = plainText(o.label)
             if (l.startsWith(q)) starts.push(o.label)
-            else if (l.includes(q)) contains.push(o.label)
+            else if (!prefixOnly && l.includes(q)) contains.push(o.label)
             if (starts.length >= maxResults) break
         }
         return [...starts, ...contains].slice(0, maxResults)
-    }, [query, options, selected, maxResults])
+    }, [query, options, selected, maxResults, prefixOnly])
 
     function typed(t) {
         setQuery(t)
@@ -50,6 +52,7 @@ export default function SearchPicker({
         <div style={{ fontFamily: font, ...style }}>
             <OstrichDropDown
                 isInput
+                canAddCustomInputs   // keep what was typed when the mouse leaves (Ostrich clears unmatched text otherwise)
                 rounded
                 noShadow
                 label={query}

@@ -34,6 +34,9 @@ export const methodLabels = (bits) => METHODS.filter((m) => bits & m.bit).map((m
 
 export const capitalize = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "")
 
+// Lowercase without accents, so "flabe" finds Flabébé
+export const plainText = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+
 export function displayName(p) {
     return p.form ? `${p.name} (${p.form})` : p.name
 }
@@ -197,6 +200,7 @@ export const DEFAULT_FILTERS = {
     totalMax: null,
     forms: "main",          // main | all | alt   (Megas are controlled separately by `megas`)
     megas: false,           // show Mega Evolutions (toolbar toggle)
+    onlyMegas: false,       // ...and nothing else (toolbar toggle, only offered while megas is on)
     championsOnly: false,   // only Pokémon on the Champions roster (toolbar toggle)
     special: "all",         // all | hide | only   (legendaries and mythicals)
     minGames: null,
@@ -226,7 +230,7 @@ export function countActiveFilters(f) {
 }
 
 export function filterPokemon(list, f, display) {
-    const text = f.text.trim().toLowerCase()
+    const text = plainText(f.text.trim())
     const textNum = /^#?\d+$/.test(text) ? Number(text.replace("#", "")) : null
     const dexMin = num(f.dexMin)
     const dexMax = num(f.dexMax)
@@ -244,6 +248,8 @@ export function filterPokemon(list, f, display) {
         // Forms (Megas only show when that toggle is on, whatever the forms setting)
         if (p.isMega) {
             if (!f.megas) return false
+        } else if (f.megas && f.onlyMegas) {
+            return false
         } else {
             if (f.forms === "main" && !p.def) return false
             if (f.forms === "alt" && p.def) return false
@@ -256,7 +262,7 @@ export function filterPokemon(list, f, display) {
         if (text) {
             if (textNum !== null) {
                 if (p.dex !== textNum) return false
-            } else if (!p.label.toLowerCase().includes(text) && !p.slug.includes(text)) {
+            } else if (!plainText(p.label).startsWith(text)) {   // names that start with it: "rai" finds Raichu, not Darkrai
                 return false
             }
         }

@@ -134,7 +134,7 @@ export default function FiltersModal({ isOpen, onClose, dex, filters, setFilters
     const current = SECTIONS.find((s) => s.id === section)
 
     function clearAll() {
-        setFilters({ ...DEFAULT_FILTERS, text: filters.text, megas: filters.megas, championsOnly: filters.championsOnly })
+        setFilters({ ...DEFAULT_FILTERS, text: filters.text, megas: filters.megas, onlyMegas: filters.onlyMegas, championsOnly: filters.championsOnly })
         setResetKey((k) => k + 1)
     }
 

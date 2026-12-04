@@ -215,7 +215,7 @@ export default function Pokedex() {
 
     function renderControls() {
         const sortLabel = `Sort: ${SORT_KEYS.find((k) => k.id === sort.key)?.label || "Dex number"}`
-        const clearFilters = () => setFilters({ ...DEFAULT_FILTERS, text: filters.text, megas: filters.megas, championsOnly: filters.championsOnly })
+        const clearFilters = () => setFilters({ ...DEFAULT_FILTERS, text: filters.text, megas: filters.megas, onlyMegas: filters.onlyMegas, championsOnly: filters.championsOnly })
         const group = { display: "flex", alignItems: "center", gap: 12 }
         return (
             <div style={{ ...cardStyle, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "14px 20px" }}>
@@ -227,6 +227,7 @@ export default function Pokedex() {
                         onPick={openPokemon}
                         onQuery={(t) => setFilters((f) => ({ ...f, text: t }))}
                         placeholder="Search by name or dex number..."
+                        prefixOnly
                         style={{ flex: "1 1 220px", maxWidth: 320, minWidth: 0 }}
                     />
                     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, flexShrink: 0 }}>
@@ -250,7 +251,13 @@ export default function Pokedex() {
 
                     {/* Toggles */}
                     <div style={{ display: "flex", flexDirection: "column", gap: 8, flexShrink: 0 }}>
-                        <ToolbarToggle label="Show Megas" checked={filters.megas} onChange={(megas) => setFilters((f) => ({ ...f, megas }))} />
+                        {/* "Only Megas" appears beside "Show Megas" while it's on; turning Megas off clears it */}
+                        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+                            <ToolbarToggle label="Show Megas" checked={filters.megas} onChange={(megas) => setFilters((f) => ({ ...f, megas, onlyMegas: megas ? f.onlyMegas : false }))} />
+                            {filters.megas && (
+                                <ToolbarToggle label="Only Megas" checked={filters.onlyMegas} onChange={(onlyMegas) => setFilters((f) => ({ ...f, onlyMegas }))} />
+                            )}
+                        </div>
                         <ToolbarToggle label="Champions roster only" checked={filters.championsOnly} onChange={(championsOnly) => setFilters((f) => ({ ...f, championsOnly }))} />
                     </div>
                 </div>
