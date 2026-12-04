@@ -7,7 +7,10 @@ import { STAT_SHORT } from "../../constants/projects/pokedex/statMath";
 // The header row sticks below the site's header bar (stickyTop) while the page scrolls.
 // On phones the table scrolls sideways instead, which can't be combined with a sticky header.
 export default function PokemonTable({ rows, dex, display, sort, onSort, openSlugs = [], onOpen, stickyTop = 0, isMobile = false }) {
-    const statMax = display.mode === "champions" ? 400 : 255
+    const STAT_BAR_MAX = 220          // bars are full at 220; higher stats just fill the bar
+    const SHADE = "#f1f3f8"           // stat columns alternate grey / white, starting with HP grey
+    const OPEN = "#e8f8ee"            // rows already in the details modal
+    const OPEN_SHADE = "#dcf2e4"
 
     const th = (label, key, extra = {}) => {
         const activeSort = sort.key === key
@@ -18,7 +21,7 @@ export default function PokemonTable({ rows, dex, display, sort, onSort, openSlu
                 title={key ? "Sort by this column" : undefined}
                 style={{
                     position: "sticky", top: isMobile ? 0 : stickyTop, zIndex: 5, backgroundColor: ink, color: activeSort ? lime : "white",
-                    padding: "10px 8px", fontSize: 12, fontWeight: 700, textAlign: "left", whiteSpace: "nowrap",
+                    padding: "15px 10px", fontSize: 14, fontWeight: 700, textAlign: "left", whiteSpace: "nowrap",
                     cursor: key ? "pointer" : "default", userSelect: "none", ...extra,
                 }}
             >
@@ -27,8 +30,16 @@ export default function PokemonTable({ rows, dex, display, sort, onSort, openSlu
         )
     }
 
-    const td = (children, extra = {}, key) => (
-        <td key={key} style={{ padding: "6px 8px", borderBottom: `1px solid ${line}`, fontSize: 13, verticalAlign: "middle", ...extra }}>{children}</td>
+    // col = column number (0-3 = #, Pokémon, Type, Abilities: always white; 4+ = HP... Total: alternate)
+    const shaded = (col) => col >= 4 && (col - 4) % 2 === 0
+    const td = (children, col, isOpen, extra = {}) => (
+        <td key={col} style={{
+            padding: "6px 10px", borderBottom: `1px solid ${line}`, fontSize: 13, verticalAlign: "middle",
+            backgroundColor: shaded(col) ? (isOpen ? OPEN_SHADE : SHADE) : (isOpen ? OPEN : card),
+            ...extra,
+        }}>
+            {children}
+        </td>
     )
 
     if (!rows.length) {
@@ -51,12 +62,12 @@ export default function PokemonTable({ rows, dex, display, sort, onSort, openSlu
                         {th("Pokémon", "name")}
                         {th("Type", "type", { width: 120 })}
                         {th("Abilities", "abilities", { width: 150 })}
-                        {STAT_SHORT.map((s, i) => th(s, `s${i}`, { textAlign: "right", width: 48 }))}
-                        {th("Total", "total", { textAlign: "right", width: 56, borderTopRightRadius: 13 })}
+                        {STAT_SHORT.map((s, i) => th(s, `s${i}`, { textAlign: "center", width: 52 }))}
+                        {th("Total", "total", { textAlign: "center", width: 60, borderTopRightRadius: 13 })}
                     </tr>
                 </thead>
                 <tbody>
-                    {rows.map((p, rowIndex) => {
+                    {rows.map((p) => {
                         const stats = statsFor(p, display)
                         const isOpen = openSlugs.includes(p.slug)
                         return (
@@ -64,9 +75,9 @@ export default function PokemonTable({ rows, dex, display, sort, onSort, openSlu
                                 key={p.slug}
                                 onClick={() => onOpen(p.slug)}
                                 title="Open details"
-                                style={{ cursor: "pointer", backgroundColor: isOpen ? "#eefcf4" : rowIndex % 2 ? "#fbfcfe" : card }}
+                                style={{ cursor: "pointer" }}
                             >
-                                {td(<span style={{ color: muted, fontVariantNumeric: "tabular-nums" }}>{dexLabel(p.dex)}</span>)}
+                                {td(<span style={{ color: muted, fontVariantNumeric: "tabular-nums" }}>{dexLabel(p.dex)}</span>, 0, isOpen)}
                                 {td(
                                     <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
                                         <img src={spriteUrl(p)} alt="" width={40} height={40} loading="lazy" style={{ imageRendering: "pixelated", flexShrink: 0 }} />
@@ -75,9 +86,10 @@ export default function PokemonTable({ rows, dex, display, sort, onSort, openSlu
                                             {p.form && <span style={{ display: "block", fontSize: 12, color: muted }}>{p.form}</span>}
                                         </span>
                                         {isOpen && <span style={{ fontSize: 11, fontWeight: 700, color: "#1f9d5c" }}>● open</span>}
-                                    </span>
+                                    </span>,
+                                    1, isOpen
                                 )}
-                                {td(<Types types={p.types} small />)}
+                                {td(<Types types={p.types} small />, 2, isOpen)}
                                 {td(
                                     <span style={{ fontSize: 12, lineHeight: 1.4 }}>
                                         {p.abilities.map(([a, hidden]) => (
@@ -85,19 +97,21 @@ export default function PokemonTable({ rows, dex, display, sort, onSort, openSlu
                                                 {dex.abilities[a]?.name}{hidden ? " (H)" : ""}
                                             </span>
                                         ))}
-                                    </span>
+                                    </span>,
+                                    3, isOpen
                                 )}
                                 {stats.map((v, i) =>
                                     td(
-                                        <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+                                        <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
                                             <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{v}</span>
-                                            <span style={{ width: 36, display: "flex" }}><StatBar value={v} max={statMax} color={STAT_COLORS[i]} height={4} /></span>
+                                            <span style={{ width: 40, display: "flex" }}>
+                                                <StatBar value={v} max={STAT_BAR_MAX} color={STAT_COLORS[i]} height={5} track="#dde1eb" />
+                                            </span>
                                         </span>,
-                                        { textAlign: "right" },
-                                        i
+                                        4 + i, isOpen, { textAlign: "center" }
                                     )
                                 )}
-                                {td(<b style={{ fontVariantNumeric: "tabular-nums" }}>{sum(stats)}</b>, { textAlign: "right" })}
+                                {td(<b style={{ fontVariantNumeric: "tabular-nums" }}>{sum(stats)}</b>, 10, isOpen, { textAlign: "center" })}
                             </tr>
                         )
                     })}

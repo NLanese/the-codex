@@ -23,6 +23,7 @@ const EVO_OPTIONS = [
     { tag: "Stage 1 (start of a line)", value: "stage1" },
     { tag: "Stage 2", value: "stage2" },
     { tag: "Stage 3", value: "stage3" },
+    { tag: "Can Mega Evolve", value: "canMega" },
 ]
 
 const num = (v) => (v === "" || v === null || v === undefined ? null : v)

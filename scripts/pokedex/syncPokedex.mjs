@@ -238,6 +238,9 @@ function moveEffect(m) {
 // Move learn methods packed into bits so each move is one small number
 const METHOD_BITS = { "level-up": 1, machine: 2, egg: 4, tutor: 8 };
 const OTHER_METHOD = 16;
+// Pokémon Champions has its own move lists (PokéAPI's "champions" version group, method "train")
+const CHAMPIONS_GROUP = "champions";
+const CHAMPIONS_BIT = 32;
 
 const STAT_ORDER = ["hp", "attack", "defense", "special-attack", "special-defense", "speed"];
 
@@ -287,6 +290,7 @@ export function buildDataset(raw) {
             acc: m.accuracy ?? null,
             pp: m.pp ?? null,
             effect: moveEffect(m),
+            desc: clean(enLast(m.flavor_text_entries, "flavor_text") || ""),   // newest in-game description
         }))
         .sort((a, b) => a.name.localeCompare(b.name));
     const moveIndex = new Map(moveList.map((m, i) => [m.slug, i]));
@@ -344,7 +348,8 @@ export function buildDataset(raw) {
             let levelOrder = -1;
             m.version_group_details.forEach((d) => {
                 const method = d.move_learn_method?.name;
-                bits |= METHOD_BITS[method] || OTHER_METHOD;
+                if (d.version_group?.name === CHAMPIONS_GROUP) bits |= CHAMPIONS_BIT;
+                else bits |= METHOD_BITS[method] || OTHER_METHOD;
                 groupVersions(d.version_group?.name).forEach((v) => games.add(v));
                 if (method === "level-up") {
                     const order = groupOrder(d.version_group?.name);

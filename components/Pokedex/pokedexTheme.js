@@ -82,6 +82,19 @@ export const cardStyle = {
     cursor: "default",
 }
 
+// Heading for each section of the Pokémon modal: small uppercase label with an accent bar,
+// so it reads differently from the content under it (ability names, move names...)
+export function SectionHeading({ children, style }) {
+    return (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8, ...style }}>
+            <span aria-hidden style={{ width: 4, height: 16, borderRadius: 2, background: `linear-gradient(180deg, ${violet}, ${ink})`, flexShrink: 0 }} />
+            <span style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1.3, textTransform: "uppercase", color: inkSoft, whiteSpace: "nowrap" }}>
+                {children}
+            </span>
+        </span>
+    )
+}
+
 // Small sentence-case label with a hairline after it
 export function SectionLabel({ children, right, style }) {
     return (
@@ -113,11 +126,11 @@ export function Types({ types, small }) {
     )
 }
 
-// Horizontal bar scaled against `max`
-export function StatBar({ value, max = 255, color = violet, height = 8 }) {
+// Horizontal bar scaled against `max` (values above max just fill it)
+export function StatBar({ value, max = 255, color = violet, height = 8, track = wash }) {
     const pct = Math.max(2, Math.min(100, (value / max) * 100))
     return (
-        <div style={{ flex: 1, height, backgroundColor: wash, borderRadius: height, overflow: "hidden", minWidth: 30 }}>
+        <div style={{ flex: 1, height, backgroundColor: track, borderRadius: height, overflow: "hidden", minWidth: 30 }}>
             <div style={{ width: `${pct}%`, height: "100%", backgroundColor: color, borderRadius: height }} />
         </div>
     )
