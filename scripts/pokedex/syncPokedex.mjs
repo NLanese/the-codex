@@ -153,7 +153,74 @@ async function download() {
     const abilityUrls = [...new Set(pokemon.flatMap((p) => p.abilities.map((a) => a.ability.url)))];
     const abilities = (await pool("Abilities", abilityUrls, (u) => getJSON(u))).filter(Boolean);
 
-    return { pokemon, species: [...species, ...extraSpecies], chains, versionGroups, versions, moves, abilities };
+    const championsLearnsets = await getChampionsLearnsets();
+
+    return { pokemon, species: [...species, ...extraSpecies], chains, versionGroups, versions, moves, abilities, championsLearnsets };
+}
+
+// ---------------------------------------------------------------- Pokémon Champions movepools
+// PokéAPI is months behind on Champions, so its move lists come from Pokémon Showdown's
+// Champions mod instead, which is kept up to date with each regulation.
+const SHOWDOWN_CHAMPIONS_URL =
+    "https://raw.githubusercontent.com/smogon/pokemon-showdown/master/data/mods/champions/learnsets.ts";
+
+async function getChampionsLearnsets() {
+    const file = path.join(CACHE, "showdown_champions_learnsets.ts");
+    let text = null;
+    if (!REFRESH && fs.existsSync(file) && (OFFLINE || Date.now() - fs.statSync(file).mtimeMs < 24 * 3600 * 1000)) {
+        text = fs.readFileSync(file, "utf8");   // re-downloaded once a day, since it changes often
+    } else if (!OFFLINE) {
+        try {
+            const res = await fetch(SHOWDOWN_CHAMPIONS_URL, { headers: { "User-Agent": "the-codex-pokedex-sync" } });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            text = await res.text();
+            fs.mkdirSync(CACHE, { recursive: true });
+            fs.writeFileSync(file, text);
+        } catch (err) {
+            if (fs.existsSync(file)) text = fs.readFileSync(file, "utf8");
+            console.warn(`  Couldn't download Showdown's Champions movepools (${err.message})${text ? "; using the cached copy." : "."}`);
+        }
+    }
+    if (!text) {
+        console.warn("  No Showdown Champions movepools; falling back to PokéAPI's (often incomplete).");
+        return null;
+    }
+    return parseShowdownLearnsets(text);
+}
+
+// learnsets.ts -> { showdownId: ["moveid", ...] }
+export function parseShowdownLearnsets(text) {
+    const out = {};
+    const entry = /^\t([a-z0-9]+): \{\n([\s\S]*?)^\t\},?$/gm;
+    let m;
+    while ((m = entry.exec(text))) {
+        const block = m[2].match(/^\t\tlearnset: \{\n([\s\S]*?)^\t\t\},?$/m);
+        if (!block) continue;
+        out[m[1]] = [...block[1].matchAll(/^\t\t\t([a-z0-9]+): \[/gm)].map((x) => x[1]);
+    }
+    return out;
+}
+
+// Showdown names a few default forms differently from PokéAPI
+const SHOWDOWN_ALIASES = {
+    "meowstic-female": "meowsticf",
+    "indeedee-female": "indeedeef",
+    "basculegion-female": "basculegionf",
+    "oinkologne-female": "oinkolognef",
+    floette: "floetteeternal",
+};
+
+// PokéAPI slug -> Showdown learnset id. Megas use their base form's list, and default-form
+// suffixes are dropped one at a time ("lycanroc-midday" -> "lycanroc").
+export function showdownIdFor(slug, learnsets) {
+    const base = slug.replace(/-mega(-[a-z])?$/, "");
+    if (SHOWDOWN_ALIASES[base] && learnsets[SHOWDOWN_ALIASES[base]]) return SHOWDOWN_ALIASES[base];
+    const parts = base.split("-");
+    for (let n = parts.length; n > 0; n--) {
+        const id = parts.slice(0, n).join("");
+        if (learnsets[id]) return id;
+    }
+    return null;
 }
 
 // ---------------------------------------------------------------- helpers
@@ -238,7 +305,8 @@ function moveEffect(m) {
 // Move learn methods packed into bits so each move is one small number
 const METHOD_BITS = { "level-up": 1, machine: 2, egg: 4, tutor: 8 };
 const OTHER_METHOD = 16;
-// Pokémon Champions has its own move lists (PokéAPI's "champions" version group, method "train")
+// Pokémon Champions has its own move lists. They come from Showdown (see getChampionsLearnsets);
+// PokéAPI's "champions" version group is only used if Showdown couldn't be loaded.
 const CHAMPIONS_GROUP = "champions";
 const CHAMPIONS_BIT = 32;
 
@@ -329,6 +397,8 @@ export function buildDataset(raw) {
         chainList.push(toNode(c.chain));
     });
 
+    const showdown = raw.championsLearnsets || null;
+
     // Pokémon
     const SPRITE_PREFIX = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/";
     const shortSprite = (url) => (url ? url.replace(SPRITE_PREFIX, "") : null);
@@ -348,8 +418,9 @@ export function buildDataset(raw) {
             let levelOrder = -1;
             m.version_group_details.forEach((d) => {
                 const method = d.move_learn_method?.name;
-                if (d.version_group?.name === CHAMPIONS_GROUP) bits |= CHAMPIONS_BIT;
-                else bits |= METHOD_BITS[method] || OTHER_METHOD;
+                if (d.version_group?.name === CHAMPIONS_GROUP) {
+                    if (!showdown) bits |= CHAMPIONS_BIT;
+                } else bits |= METHOD_BITS[method] || OTHER_METHOD;
                 groupVersions(d.version_group?.name).forEach((v) => games.add(v));
                 if (method === "level-up") {
                     const order = groupOrder(d.version_group?.name);
@@ -359,7 +430,7 @@ export function buildDataset(raw) {
                     }
                 }
             });
-            moves.push([idx, bits, level]);
+            if (bits) moves.push([idx, bits, level]);
         });
         moves.sort((a, b) => a[0] - b[0]);
 
@@ -415,11 +486,34 @@ export function buildDataset(raw) {
         if (!e.games.length) e.games = main.games;
     });
 
+    // Champions movepools from Showdown. Runs after borrowing, so each form gets its own copy.
+    const unknownMoves = new Set();
+    let championsCount = 0;
+    if (showdown) {
+        const moveBySid = new Map(moveList.map((m, i) => [m.slug.replace(/-/g, ""), i]));
+        entries.forEach((e) => {
+            const id = showdownIdFor(e.slug, showdown);
+            if (!id) return;
+            const byIdx = new Map(e.moves.map((m) => [m[0], [...m]]));
+            showdown[id].forEach((sid) => {
+                const idx = moveBySid.get(sid);
+                if (idx === undefined) return unknownMoves.add(sid);
+                const row = byIdx.get(idx) || [idx, 0, null];
+                row[1] |= CHAMPIONS_BIT;
+                byIdx.set(idx, row);
+            });
+            e.moves = [...byIdx.values()].sort((a, b) => a[0] - b[0]);
+            championsCount++;
+        });
+        console.log(`  Champions movepools (Showdown): ${championsCount} Pokémon/forms`);
+        if (unknownMoves.size) console.warn(`  Showdown moves not in PokéAPI, skipped: ${[...unknownMoves].join(", ")}`);
+    }
+
     entries.sort((a, b) => a.dex - b.dex || b.def - a.def || a.id - b.id);
 
     return {
         generatedAt: new Date().toISOString(),
-        source: "https://pokeapi.co",
+        source: showdown ? "https://pokeapi.co + Pokémon Showdown (Champions movepools)" : "https://pokeapi.co",
         versions: versionList.map(({ order, ...v }) => v),
         moves: moveList,
         abilities: abilityList,

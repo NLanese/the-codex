@@ -24,6 +24,7 @@ Commit the generated `public/data/pokedex/pokedex.json` so Vercel serves it.
 | Abilities (+ hidden) | `/pokemon`, descriptions from `/ability` |
 | Evolutions | `/evolution-chain`, with how each step happens (level, item, trade...) |
 | Moves | `/pokemon` learnsets, details from `/move`. Stored as `[moveIndex, methodBits, level]` |
+| Champions movepools | [Pokémon Showdown's Champions mod](https://github.com/smogon/pokemon-showdown/tree/master/data/mods/champions) `learnsets.ts`, re-downloaded once a day. Megas use their base form's list |
 | Games present in | games it learns moves in, its game index entries, and its Pokédex entries |
 
 Natured stats, Pokémon Champions max stats and the Stat Point builds are worked out in the
@@ -32,4 +33,7 @@ browser (`constants/projects/pokedex/statMath.js`), so they never need syncing.
 ## Known gaps
 
 - Games come from PokéAPI, which lags behind new releases and has no Pokémon Champions roster.
+- Champions movepools come from Showdown because PokéAPI's are months behind. If Showdown can't be reached,
+  the script uses its cached copy, or PokéAPI's lists as a last resort. A Showdown move PokéAPI doesn't know yet is
+  skipped and named in the output.
 - Alternate forms that PokéAPI gives no moves (some Megas and Gigantamax forms) show their main form's moves.
