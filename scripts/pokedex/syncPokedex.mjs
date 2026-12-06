@@ -154,39 +154,97 @@ async function download() {
     const abilities = (await pool("Abilities", abilityUrls, (u) => getJSON(u))).filter(Boolean);
 
     const championsLearnsets = await getChampionsLearnsets();
+    const championsMoves = await getChampionsMoveChanges();
 
-    return { pokemon, species: [...species, ...extraSpecies], chains, versionGroups, versions, moves, abilities, championsLearnsets };
+    return { pokemon, species: [...species, ...extraSpecies], chains, versionGroups, versions, moves, abilities, championsLearnsets, championsMoves };
 }
 
-// ---------------------------------------------------------------- Pokémon Champions movepools
-// PokéAPI is months behind on Champions, so its move lists come from Pokémon Showdown's
-// Champions mod instead, which is kept up to date with each regulation.
-const SHOWDOWN_CHAMPIONS_URL =
-    "https://raw.githubusercontent.com/smogon/pokemon-showdown/master/data/mods/champions/learnsets.ts";
+// ---------------------------------------------------------------- Pokémon Champions (from Showdown)
+// PokéAPI is months behind on Champions, so its movepools and move changes come from Pokémon
+// Showdown's Champions mod instead, which is kept up to date with each regulation.
+const SHOWDOWN_CHAMPIONS = "https://raw.githubusercontent.com/smogon/pokemon-showdown/master/data/mods/champions/";
 
-async function getChampionsLearnsets() {
-    const file = path.join(CACHE, "showdown_champions_learnsets.ts");
+// Downloads one file of the mod (re-downloaded once a day, since it changes often)
+async function getShowdownChampionsFile(name) {
+    const file = path.join(CACHE, `showdown_champions_${name}`);
     let text = null;
     if (!REFRESH && fs.existsSync(file) && (OFFLINE || Date.now() - fs.statSync(file).mtimeMs < 24 * 3600 * 1000)) {
-        text = fs.readFileSync(file, "utf8");   // re-downloaded once a day, since it changes often
+        text = fs.readFileSync(file, "utf8");
     } else if (!OFFLINE) {
         try {
-            const res = await fetch(SHOWDOWN_CHAMPIONS_URL, { headers: { "User-Agent": "the-codex-pokedex-sync" } });
+            const res = await fetch(SHOWDOWN_CHAMPIONS + name, { headers: { "User-Agent": "the-codex-pokedex-sync" } });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             text = await res.text();
             fs.mkdirSync(CACHE, { recursive: true });
             fs.writeFileSync(file, text);
         } catch (err) {
             if (fs.existsSync(file)) text = fs.readFileSync(file, "utf8");
-            console.warn(`  Couldn't download Showdown's Champions movepools (${err.message})${text ? "; using the cached copy." : "."}`);
+            console.warn(`  Couldn't download Showdown's Champions ${name} (${err.message})${text ? "; using the cached copy." : "."}`);
         }
     }
+    return text;
+}
+
+async function getChampionsLearnsets() {
+    const text = await getShowdownChampionsFile("learnsets.ts");
     if (!text) {
         console.warn("  No Showdown Champions movepools; falling back to PokéAPI's (often incomplete).");
         return null;
     }
     return parseShowdownLearnsets(text);
 }
+
+async function getChampionsMoveChanges() {
+    const text = await getShowdownChampionsFile("moves.ts");
+    if (!text) {
+        console.warn("  No Showdown Champions move changes; moves keep their main-series power, accuracy and type.");
+        return null;
+    }
+    return parseShowdownMoveChanges(text);
+}
+
+// moves.ts -> { showdownMoveId: { power?, acc?, type?, pp?, chance? } } for the stats Champions changed
+export function parseShowdownMoveChanges(text) {
+    const out = {};
+    const entry = /^\t([a-z0-9]+): \{\n([\s\S]*?)^\t\},?$/gm;
+    let m;
+    while ((m = entry.exec(text))) {
+        const body = m[2];
+        const field = (name) => body.match(new RegExp(`^\\t\\t${name}: (.+?),`, "m"))?.[1];
+        const change = {};
+        const bp = field("basePower");
+        if (bp !== undefined) change.power = Number(bp);
+        const acc = field("accuracy");
+        if (acc !== undefined) change.acc = acc === "true" ? null : Number(acc);   // true = never misses
+        const type = field("type");
+        if (type !== undefined) change.type = type.replace(/"/g, "").toLowerCase();
+        const pp = field("pp");
+        if (pp !== undefined) change.pp = Number(pp);
+        const chance = body.match(/^\t\tsecondary: \{\n\t\t\tchance: (\d+)/m);
+        if (chance) change.chance = Number(chance[1]);
+        if (Object.keys(change).length) out[m[1]] = change;
+    }
+    return out;
+}
+
+// Champions shows every move with 8, 12, 16 or 20 PP: main-series PP 5, 10, 15 or 20+.
+// Sketch, Struggle and Revival Blessing keep their 1 PP.
+const FIXED_PP = new Set(["sketch", "struggle", "revival-blessing"]);
+export function championsPP(slug, pp) {
+    if (pp == null || FIXED_PP.has(slug)) return pp;
+    return ((Math.min(pp, 20) / 5) + 1) * 4;
+}
+
+// Champions effect changes the PokéAPI text can't pick up from a new effect chance alone
+const CHAMPIONS_EFFECT_TEXT = {
+    "freeze-dry": {
+        effect: "Super-effective against Water.",
+        desc: "The user attacks by rapidly lowering targets’ temperature. This move is super effective on Water-type Pokémon.",
+    },
+    "make-it-rain": { effect: "Lowers the user’s Special Attack by two stages." },
+    "toxic-thread": { effect: "Poisons the target and lowers its Speed by two stages." },
+    "dire-claw": { effect: "Has a 30% chance to poison, paralyze, or put the target to sleep." },
+};
 
 // learnsets.ts -> { showdownId: ["moveid", ...] }
 export function parseShowdownLearnsets(text) {
@@ -347,20 +405,30 @@ export function buildDataset(raw) {
         return names.filter((n) => versionIndex.has(n)).map((n) => versionIndex.get(n));
     };
 
-    // Moves
+    // Moves, with Pokémon Champions' power, accuracy, type, PP and effect chances
+    const champMoves = raw.championsMoves || null;
+    let changedMoves = 0;
     const moveList = raw.moves
-        .map((m) => ({
-            slug: m.name,
-            name: en(m.names) || pretty(m.name),
-            type: m.type?.name || null,
-            cat: m.damage_class?.name || null,
-            power: m.power ?? null,
-            acc: m.accuracy ?? null,
-            pp: m.pp ?? null,
-            effect: moveEffect(m),
-            desc: clean(enLast(m.flavor_text_entries, "flavor_text") || ""),   // newest in-game description
-        }))
+        .map((m) => {
+            const change = champMoves?.[m.name.replace(/-/g, "")] || {};
+            if (Object.keys(change).length) changedMoves++;
+            const pokeapi = change.chance !== undefined ? { ...m, effect_chance: change.chance } : m;
+            const text = champMoves ? CHAMPIONS_EFFECT_TEXT[m.name] || {} : {};
+            const pp = change.pp ?? m.pp ?? null;
+            return {
+                slug: m.name,
+                name: en(m.names) || pretty(m.name),
+                type: change.type ?? m.type?.name ?? null,
+                cat: m.damage_class?.name || null,
+                power: change.power ?? m.power ?? null,
+                acc: change.acc !== undefined ? change.acc : m.accuracy ?? null,
+                pp: champMoves ? championsPP(m.name, pp) : pp,
+                effect: text.effect ?? moveEffect(pokeapi),
+                desc: text.desc ?? clean(enLast(m.flavor_text_entries, "flavor_text") || ""),   // newest in-game description
+            };
+        })
         .sort((a, b) => a.name.localeCompare(b.name));
+    if (champMoves) console.log(`  Champions move changes (Showdown): ${changedMoves} moves, plus Champions PP for all`);
     const moveIndex = new Map(moveList.map((m, i) => [m.slug, i]));
     const moveNames = new Map(moveList.map((m) => [m.slug, m.name]));
 
@@ -513,7 +581,8 @@ export function buildDataset(raw) {
 
     return {
         generatedAt: new Date().toISOString(),
-        source: showdown ? "https://pokeapi.co + Pokémon Showdown (Champions movepools)" : "https://pokeapi.co",
+        source: showdown || champMoves ? "https://pokeapi.co + Pokémon Showdown (Pokémon Champions moves)" : "https://pokeapi.co",
+        moveRules: champMoves ? "champions" : "main-series",
         versions: versionList.map(({ order, ...v }) => v),
         moves: moveList,
         abilities: abilityList,
