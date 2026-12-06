@@ -153,9 +153,6 @@ async function download() {
     const abilityUrls = [...new Set(pokemon.flatMap((p) => p.abilities.map((a) => a.ability.url)))];
     const abilities = (await pool("Abilities", abilityUrls, (u) => getJSON(u))).filter(Boolean);
 
-<<<<<<< Updated upstream
-    return { pokemon, species: [...species, ...extraSpecies], chains, versionGroups, versions, moves, abilities };
-=======
     const championsLearnsets = await getChampionsLearnsets();
     const championsMoves = await getChampionsMoveChanges();
     const championsItems = await getChampionsItems();
@@ -364,7 +361,6 @@ export function showdownIdFor(slug, learnsets) {
         if (learnsets[id]) return id;
     }
     return null;
->>>>>>> Stashed changes
 }
 
 // ---------------------------------------------------------------- helpers
@@ -449,7 +445,8 @@ function moveEffect(m) {
 // Move learn methods packed into bits so each move is one small number
 const METHOD_BITS = { "level-up": 1, machine: 2, egg: 4, tutor: 8 };
 const OTHER_METHOD = 16;
-// Pokémon Champions has its own move lists (PokéAPI's "champions" version group, method "train")
+// Pokémon Champions has its own move lists. They come from Showdown (see getChampionsLearnsets);
+// PokéAPI's "champions" version group is only used if Showdown couldn't be loaded.
 const CHAMPIONS_GROUP = "champions";
 const CHAMPIONS_BIT = 32;
 
@@ -490,22 +487,10 @@ export function buildDataset(raw) {
         return names.filter((n) => versionIndex.has(n)).map((n) => versionIndex.get(n));
     };
 
-    // Moves
+    // Moves, with Pokémon Champions' power, accuracy, type, PP and effect chances
+    const champMoves = raw.championsMoves || null;
+    let changedMoves = 0;
     const moveList = raw.moves
-<<<<<<< Updated upstream
-        .map((m) => ({
-            slug: m.name,
-            name: en(m.names) || pretty(m.name),
-            type: m.type?.name || null,
-            cat: m.damage_class?.name || null,
-            power: m.power ?? null,
-            acc: m.accuracy ?? null,
-            pp: m.pp ?? null,
-            effect: moveEffect(m),
-            desc: clean(enLast(m.flavor_text_entries, "flavor_text") || ""),   // newest in-game description
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name));
-=======
         .map((m) => {
             const sid = showdownMoveId(m.name);
             const change = champMoves?.[sid] || {};
@@ -532,7 +517,6 @@ export function buildDataset(raw) {
         const untagged = moveList.filter((m) => !raw.moveTags[showdownMoveId(m.slug)]).map((m) => m.slug);
         if (untagged.length) console.warn(`  ${untagged.length} moves not in Showdown, so no tags: ${untagged.slice(0, 8).join(", ")}${untagged.length > 8 ? " ..." : ""}`);
     }
->>>>>>> Stashed changes
     const moveIndex = new Map(moveList.map((m, i) => [m.slug, i]));
     const moveNames = new Map(moveList.map((m) => [m.slug, m.name]));
 
@@ -569,6 +553,8 @@ export function buildDataset(raw) {
         chainList.push(toNode(c.chain));
     });
 
+    const showdown = raw.championsLearnsets || null;
+
     // Pokémon
     const SPRITE_PREFIX = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/";
     const shortSprite = (url) => (url ? url.replace(SPRITE_PREFIX, "") : null);
@@ -588,8 +574,9 @@ export function buildDataset(raw) {
             let levelOrder = -1;
             m.version_group_details.forEach((d) => {
                 const method = d.move_learn_method?.name;
-                if (d.version_group?.name === CHAMPIONS_GROUP) bits |= CHAMPIONS_BIT;
-                else bits |= METHOD_BITS[method] || OTHER_METHOD;
+                if (d.version_group?.name === CHAMPIONS_GROUP) {
+                    if (!showdown) bits |= CHAMPIONS_BIT;
+                } else bits |= METHOD_BITS[method] || OTHER_METHOD;
                 groupVersions(d.version_group?.name).forEach((v) => games.add(v));
                 if (method === "level-up") {
                     const order = groupOrder(d.version_group?.name);
@@ -599,7 +586,7 @@ export function buildDataset(raw) {
                     }
                 }
             });
-            moves.push([idx, bits, level]);
+            if (bits) moves.push([idx, bits, level]);
         });
         moves.sort((a, b) => a[0] - b[0]);
 
@@ -655,8 +642,6 @@ export function buildDataset(raw) {
         if (!e.games.length) e.games = main.games;
     });
 
-<<<<<<< Updated upstream
-=======
     // Champions movepools from Showdown. Runs after borrowing, so each form gets its own copy.
     const unknownMoves = new Set();
     let championsCount = 0;
@@ -680,12 +665,12 @@ export function buildDataset(raw) {
         if (unknownMoves.size) console.warn(`  Showdown moves not in PokéAPI, skipped: ${[...unknownMoves].join(", ")}`);
     }
 
->>>>>>> Stashed changes
     entries.sort((a, b) => a.dex - b.dex || b.def - a.def || a.id - b.id);
 
     return {
         generatedAt: new Date().toISOString(),
-        source: "https://pokeapi.co",
+        source: showdown || champMoves ? "https://pokeapi.co + Pokémon Showdown (Pokémon Champions moves)" : "https://pokeapi.co",
+        moveRules: champMoves ? "champions" : "main-series",
         versions: versionList.map(({ order, ...v }) => v),
         moves: moveList,
         abilities: abilityList,

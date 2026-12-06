@@ -12,6 +12,8 @@ import {
     spriteUrl, dexLabel, displayName, methodLabels, capitalize, sum, splitShared, CHAMPIONS_MOVE_BIT,
     chosenAbility, chosenItem, MOVE_TAGS, moveTagList,
 } from "../../constants/projects/pokedex/dexData";
+import { defensiveMatchups, multiplierLabel } from "../../constants/projects/pokedex/typeChart";
+import { damageSummary } from "../../constants/projects/pokedex/damageCalc";
 import {
     STAT_LABELS, NEUTRAL_NATURE, naturedStats, championsMaxStats, championsStats, getNature,
 } from "../../constants/projects/pokedex/statMath";
@@ -49,12 +51,13 @@ function columnCell(i, count) {
 }
 
 // (no title: just the divider, for sections that title themselves)
-function Section({ title, right, children }) {
+// spaceAbove: extra room above the section's divider
+function Section({ title, right, children, spaceAbove = 0 }) {
     return (
         <>
             <div style={{
                 gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap",
-                padding: title || right ? "14px 0 8px" : "6px 0 0", borderTop: `1px solid ${line}`, marginTop: 6,
+                padding: title || right ? "14px 0 8px" : "6px 0 0", borderTop: `1px solid ${line}`, marginTop: 6 + spaceAbove,
             }}>
                 {title && <SectionHeading>{title}</SectionHeading>}
                 {right}
@@ -215,6 +218,49 @@ function CategoryBadge({ cat }) {
     )
 }
 
+// Weaknesses and resistances: every attacking type with its damage multiplier against these types
+const MATCHUP_STYLE = {
+    4: { bg: "#d1293d", fg: "white" },
+    2: { bg: "#fbd3d8", fg: "#a3172a" },
+    1: { bg: "transparent", fg: "#9aa0b4" },
+    0.5: { bg: "#d4f2df", fg: "#17804a" },
+    0.25: { bg: "#1f9d5c", fg: "white" },
+    0: { bg: "#2b2a3d", fg: "white" },
+}
+function TypeMatchups({ types }) {
+    const matchups = defensiveMatchups(types)
+    const weak = MOVE_TYPE_ORDER.filter((t) => matchups[t] > 1)
+    const immune = MOVE_TYPE_ORDER.filter((t) => matchups[t] === 0)
+    return (
+        <div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(66px, 1fr))", gap: 6 }}>
+                {MOVE_TYPE_ORDER.map((t) => {
+                    const m = matchups[t]
+                    const st = MATCHUP_STYLE[m] || MATCHUP_STYLE[1]
+                    return (
+                        <div key={t} title={`${capitalize(t)} moves do ${multiplierLabel(m)} damage`} style={{
+                            display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "5px 2px",
+                            borderRadius: 8, border: `1px solid ${line}`, backgroundColor: card,
+                        }}>
+                            <TypeBadge type={t} small />
+                            <span style={{
+                                minWidth: 30, textAlign: "center", fontSize: 13, fontWeight: 800, borderRadius: 6, padding: "1px 6px",
+                                backgroundColor: st.bg, color: st.fg,
+                            }}>
+                                {multiplierLabel(m)}
+                            </span>
+                        </div>
+                    )
+                })}
+            </div>
+            <div style={{ fontSize: 12, color: muted, marginTop: 8, lineHeight: 1.45 }}>
+                {weak.length ? <>Weak to <b style={{ color: "#a3172a" }}>{weak.map((t) => `${capitalize(t)}${matchups[t] === 4 ? " (4×)" : ""}`).join(", ")}</b>. </> : "No weaknesses. "}
+                {immune.length ? <>Immune to <b style={{ color: text }}>{immune.map(capitalize).join(", ")}</b>. </> : null}
+            </div>
+        </div>
+    )
+}
+
 // How this Pokémon learns a move: "Level up (Lv. 16), TM / TR / HM, Egg move"
 function learnText(m) {
     return methodLabels(m.bits)
@@ -226,6 +272,21 @@ function learnText(m) {
 
 // Moves list. Clicking a move opens its details underneath (click again to close).
 // maxWidth: used when only one Pokémon is open, so the table doesn't stretch across the whole modal
+// The Testing Space's answer: how much damage the move does to the other Pokémon (Champions builds, Lv. 50)
+function TestResult({ move, attacker, target, defender }) {
+    const name = displayName(target)
+    const r = damageSummary(attacker, defender, move)
+    const say = (children) => <div style={{ fontSize: 14, lineHeight: 1.5 }}>{children}</div>
+    if (!r) {
+        return say(move.cat === "status"
+            ? <><b>{move.name}</b> doesn't do damage.</>
+            : <><b>{move.name}</b> has variable power.</>)
+    }
+    if (r.effectiveness === 0) return say(<>{name} is immune to <b>{move.name}</b>.</>)
+    const range = (a, b, unit = "") => (a === b ? `${a}${unit}` : `${a}–${b}${unit}`)
+    return say(<><b>{move.name}</b> on {name}: <b>{range(r.min, r.max)} damage</b> ({range(r.minPct, r.maxPct, "%")} of its {r.hp} HP)</>)
+}
+
 function MoveTable({ rows, expandedIdx, onToggle, maxWidth }) {
     if (!rows.length) return <div style={{ fontSize: 13, color: muted, padding: "8px 0" }}>No moves match.</div>
     const cell = { padding: "5px 8px" }
@@ -263,8 +324,6 @@ function MoveTable({ rows, expandedIdx, onToggle, maxWidth }) {
                                     <tr style={{ backgroundColor: "#f3f1fc" }}>
                                         <td colSpan={6} style={{ padding: "4px 12px 10px 28px" }}>
                                             <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 12, rowGap: 4, fontSize: 12.5, lineHeight: 1.4 }}>
-                                                <span style={{ color: muted, fontWeight: 700 }}>Learned by</span>
-                                                <span>{learnText(m) || "—"}</span>
                                                 <span style={{ color: muted, fontWeight: 700 }}>PP</span>
                                                 <span>{m.pp ?? "—"}</span>
                                                 <span style={{ color: muted, fontWeight: 700 }}>Tags</span>
@@ -281,6 +340,8 @@ function MoveTable({ rows, expandedIdx, onToggle, maxWidth }) {
                                                         <span style={{ fontStyle: "italic" }}>{m.desc}</span>
                                                     </>
                                                 )}
+                                                <span style={{ color: muted, fontWeight: 700 }}>Learned by</span>
+                                                <span>{learnText(m) || "—"}</span>
                                             </div>
                                         </td>
                                     </tr>
@@ -307,9 +368,14 @@ export default function PokemonModal({
     const [moveQuery, setMoveQuery] = useState("")
     const [moveCats, setMoveCats] = useState([])        // Physical / Special / Status toggles; none = all
     const [champsMoves, setChampsMoves] = useState(false) // only moves usable in Pokémon Champions
-    const [openMove, setOpenMove] = useState(null)   // "slug:moveIndex" of the one expanded move, or null
+    const [openMoves, setOpenMoves] = useState({})   // { slug: moveIndex }: each Pokémon can have one move open
+    const [tests, setTests] = useState({})           // { slug: { stage, target } }: Testing Space steps per Pokémon
+    const setTest = (slug, step) => setTests((all) => ({ ...all, [slug]: step }))
     const toggleCat = (c) => setMoveCats((all) => (all.includes(c) ? all.filter((x) => x !== c) : [...all, c]))
-    const toggleMove = (slug, idx) => setOpenMove((key) => (key === `${slug}:${idx}` ? null : `${slug}:${idx}`))
+    const toggleMove = (slug, idx) => {
+        setOpenMoves((all) => ({ ...all, [slug]: all[slug] === idx ? null : idx }))
+        setTest(slug, { stage: "start" })   // a newly opened (or reopened) move starts its test over
+    }
 
     const natureOf = (slug) => natures[slug] || NEUTRAL_NATURE
     const buildOf = (slug) => builds[slug] || DEFAULT_BUILD
@@ -319,6 +385,17 @@ export default function PokemonModal({
     const natured = list.map((p) => naturedStats(p.base, natureOf(p.slug), level))
     const maxC = list.map((p) => championsMaxStats(p.base))
     const builtStats = list.map((p) => championsStats(p.base, buildOf(p.slug).sp, buildOf(p.slug).nature))
+    // A Pokémon as the damage calculator sees it: Champions build stats, chosen ability and held item
+    const battler = (p, c) => {
+        const build = buildOf(p.slug)
+        return {
+            slug: p.slug,
+            types: p.types,
+            stats: builtStats[c],
+            ability: dex.abilities[chosenAbility(p, dex, build)]?.slug,
+            item: chosenItem(p, dex, build)?.id,
+        }
+    }
     const bestRow = (rows) => STAT_LABELS.map((_, i) => bestOf(rows.map((r) => r[i])))
     const bestTotal = (rows) => bestOf(rows.map(sum))
 
@@ -434,12 +511,13 @@ export default function PokemonModal({
                                             highlight: bestRow(maxC).map((b, i) => b !== null && maxC[c][i] === b),
                                         }}
                                     />
-                                    <div style={{ fontSize: 12, color: muted, marginTop: 6, lineHeight: 1.4 }}>
-                                        Perfect IVs, no training. Champions max: Lv. 50, 32 Stat Points and a nature that boosts that stat.
-                                    </div>
                                 </div>
                             )
                         })}
+                    </Section>
+
+                    <Section title="Type matchups">
+                        {list.map((p) => <TypeMatchups key={p.slug} types={p.types} />)}
                     </Section>
 
                     <Section>
@@ -497,8 +575,8 @@ export default function PokemonModal({
                     <Section
                         title="Moves"
                         right={
-                            <span style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", flex: 1 }}>
-                                <span style={{ flex: "1 1 180px", maxWidth: 260 }}>
+                            <span style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", flex: isMobile ? "1 1 100%" : 1 }}>
+                                <span style={isMobile ? { flex: "1 1 100%" } : { flex: "1 1 180px", maxWidth: 260 }}>
                                     <FormText
                                         fieldObj={{ id: "moveSearch", type: "text", placeholder: "Search moves or types...", required: false }}
                                         currentValue={moveQuery}
@@ -507,6 +585,8 @@ export default function PokemonModal({
                                         inputStyle={{ fontFamily: font, fontSize: 13, border: `1px solid ${line}`, borderRadius: 8, padding: "6px 10px", width: "100%", boxSizing: "border-box", backgroundColor: card }}
                                     />
                                 </span>
+                                {/* Physical / Special / Status always stay together (their own row on phones) */}
+                                <span style={{ display: "inline-flex", gap: 8, flexWrap: "nowrap", flex: isMobile ? "1 1 100%" : "0 0 auto" }}>
                                 {["physical", "special", "status"].map((c) => {
                                     const on = moveCats.includes(c)
                                     return (
@@ -520,6 +600,7 @@ export default function PokemonModal({
                                         />
                                     )
                                 })}
+                                </span>
                                 <OstrichSelectionBox
                                     option="Champions legal only"
                                     selected={champsMoves}
@@ -555,7 +636,7 @@ export default function PokemonModal({
                                         <MoveTable
                                             rows={rows}
                                             maxWidth={list.length === 1 ? 860 : undefined}
-                                            expandedIdx={openMove?.startsWith(`${p.slug}:`) ? Number(openMove.split(":")[1]) : null}
+                                            expandedIdx={openMoves[p.slug] ?? null}
                                             onToggle={(idx) => toggleMove(p.slug, idx)}
                                         />
                                     )}
@@ -564,7 +645,42 @@ export default function PokemonModal({
                         })}
                     </Section>
 
-                    <Section title="Evolution">
+                    {/* Testing Space: the expanded move is the one being tested.
+                        Test <move> -> Test on <other Pokémon> -> damage it does to that Pokémon */}
+                    <Section title="Testing Space">
+                        {list.map((p, c) => {
+                            const move = openMoves[p.slug] != null ? dex.moves[openMoves[p.slug]] : null
+                            const step = tests[p.slug] || { stage: "start" }
+                            const others = list.filter((o) => o.slug !== p.slug)
+                            let body
+                            if (!move) {
+                                body = <span style={{ fontSize: 13, color: muted }}>Select one of {displayName(p)}'s moves above to test it.</span>
+                            } else if (step.stage === "start") {
+                                body = <OstrichButton {...buttonProps("dark")} label={`Test ${move.name}`} onClick={() => setTest(p.slug, { stage: "targets" })} />
+                            } else if (step.stage === "targets") {
+                                body = others.length ? (
+                                    <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                        {others.map((o) => (
+                                            <OstrichButton key={o.slug} {...buttonProps("dark")} label={`Test on ${displayName(o)}`} onClick={() => setTest(p.slug, { stage: "result", target: o.slug })} />
+                                        ))}
+                                    </span>
+                                ) : (
+                                    <span style={{ fontSize: 13, color: muted }}>Open another Pokémon to test {move.name} on.</span>
+                                )
+                            } else {
+                                const target = list.find((o) => o.slug === step.target)
+                                body = (
+                                    <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
+                                        {target && <TestResult move={move} attacker={battler(p, c)} target={target} defender={battler(target, list.indexOf(target))} />}
+                                        <OstrichButton {...buttonProps("light")} label="Back to testing" onClick={() => setTest(p.slug, { stage: "targets" })} />
+                                    </span>
+                                )
+                            }
+                            return <div key={p.slug} style={{ display: "flex", alignItems: "center", minHeight: 40 }}>{body}</div>
+                        })}
+                    </Section>
+
+                    <Section title="Evolution" spaceAbove={24}>
                         {list.map((p) => (
                             <div key={p.slug}>
                                 {p.evo.single || p.chain === null || p.chain === undefined ? (

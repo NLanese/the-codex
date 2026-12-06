@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { OstrichDropDown, OstrichButton, FormText } from "@ostrich_development/ostrich-components";
 import {
     STAT_SHORT, NATURES, CHAMPIONS, EMPTY_SPREAD, NEUTRAL_NATURE, championsStats,
@@ -44,6 +44,19 @@ export default function StatPlanner({ base, build, onChange, title = "Pokémon C
     const sp = build?.sp || EMPTY_SPREAD
     const nature = build?.nature || NEUTRAL_NATURE
     const finals = championsStats(base, sp, nature)
+
+    // Below this width (phones, three Pokémon side by side) the title, nature picker and
+    // "SP left" stack on their own rows instead of squeezing beside the sliders
+    const COMPACT_BELOW = 560
+    const boxRef = useRef(null)
+    const [compact, setCompact] = useState(false)
+    useEffect(() => {
+        const el = boxRef.current
+        if (!el || typeof ResizeObserver === "undefined") return
+        const ro = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < COMPACT_BELOW))
+        ro.observe(el)
+        return () => ro.disconnect()
+    }, [])
     const remaining = spRemaining(sp)
     const n = getNature(nature)
 
@@ -72,18 +85,21 @@ export default function StatPlanner({ base, build, onChange, title = "Pokémon C
     }
 
     return (
-        <div style={{ fontFamily: font, color: text }}>
-            <div style={{ display: "grid", gridTemplateColumns: "38px 54px minmax(80px, 1fr) 40px auto", alignItems: "center", columnGap: 10, rowGap: 6 }}>
-                {/* Columns: stat | points box | slider | final stat (right next to the slider) | spare room for "SP left" */}
+        <div ref={boxRef} style={{ fontFamily: font, color: text }}>
+            <div style={{
+                display: "grid", alignItems: "center", columnGap: 10, rowGap: 6,
+                gridTemplateColumns: compact ? "38px 50px minmax(60px, 1fr) 40px" : "38px 54px minmax(80px, 1fr) 40px auto",
+            }}>
+                {/* Columns: stat | points box | slider | final stat (right next to the slider) | room for "SP left" (wide only) */}
 
-                {/* Title, centred over the nature picker */}
-                <span style={{ gridColumn: 3, textAlign: "center" }}><SectionHeading>{title}</SectionHeading></span>
+                {/* Title: centred over the nature picker, or on its own line when narrow */}
+                <span style={{ gridColumn: compact ? "1 / -1" : 3, textAlign: compact ? "left" : "center" }}><SectionHeading>{title}</SectionHeading></span>
 
-                {/* Nature picker lined up with the sliders; points left + reset beside it */}
-                <span style={{ gridColumn: 3, minWidth: 0 }}>
+                {/* Nature picker lined up with the sliders (full width when narrow); points left + reset beside or below it */}
+                <span style={{ gridColumn: compact ? "1 / -1" : 3, minWidth: 0 }}>
                     <NaturePicker value={nature} onChange={(name) => update({ nature: name })} style={{ width: "100%" }} />
                 </span>
-                <span style={{ gridColumn: "4 / 6", display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-start" }}>
+                <span style={{ gridColumn: compact ? "1 / -1" : "4 / 6", display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-start", marginBottom: compact ? 4 : 0 }}>
                     <span style={{
                         padding: "5px 10px", borderRadius: 999, fontSize: 13, fontWeight: 700, whiteSpace: "nowrap",
                         backgroundColor: remaining === 0 ? ink : wash, color: remaining === 0 ? lime : text, border: `1px solid ${line}`,
@@ -128,9 +144,6 @@ export default function StatPlanner({ base, build, onChange, title = "Pokémon C
                         </React.Fragment>
                     )
                 })}
-            </div>
-            <div style={{ fontSize: 12, color: muted, marginTop: 8, lineHeight: 1.4 }}>
-                Level 50, perfect IVs. Each point adds 1 to the stat before the nature applies. Max 32 in one stat; a number that doesn't fit resets to 0.
             </div>
         </div>
     )

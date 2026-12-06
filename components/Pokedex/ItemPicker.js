@@ -32,11 +32,14 @@ export default function ItemPicker({ dex, item, onChange }) {
                     />
                 </div>
             )}
-            <SearchPicker
-                options={options}
-                onPick={(id) => onChange(id)}
-                placeholder={item ? "Change item..." : "Search held items..."}
-            />
+            {/* Only while nothing is held: to swap items, Remove first */}
+            {!item && (
+                <SearchPicker
+                    options={options}
+                    onPick={(id) => onChange(id)}
+                    placeholder="Search held items..."
+                />
+            )}
         </div>
     )
 }
