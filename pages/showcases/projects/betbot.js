@@ -480,9 +480,9 @@ export default function BetBotProjectPage() {
                             {r.reasons.map((reason, i) => <li key={i} style={{ fontSize: 15.5, lineHeight: 1.55, color: DOC.text, marginBottom: 4 }}>{reason}</li>)}
                         </ul>
                     ) : null}
-                    {r.key_matchup ? (
+                    {r.takeaway ? (
                         <div style={{ fontSize: 15, lineHeight: 1.5, color: DOC.ink, marginTop: 10, padding: "8px 12px", backgroundColor: DOC.wash, borderRadius: 10 }}>
-                            <b>Key matchup:</b> {r.key_matchup}
+                            <b>Takeaway:</b> {r.takeaway}
                         </div>
                     ) : null}
                 </OstCard>

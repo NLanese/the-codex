@@ -49,11 +49,18 @@ report's time is not included; say so if a late decision could swing the pick.
 Each pick comes with a "Stats model" chance, worked out from net ratings, home court, rest and injuries. Start from that
 number. Adjust it, by at most 5 points either way, only for what the model can't see: player matchups, Elite/Dominant
 types, a key player's history against this opponent, day-to-day uncertainty. If nothing clearly points one way, keep the
-model's number. Your reasons should explain the adjustment (or why there isn't one).
+model's number.
+
+How the verdict works: your estimate minus FanDuel's implied chance. +3 or more = Value, +1 to +3 = Lean bet, within 1 =
+Fair price, -1 to -3 = Lean pass, -3 or less = Avoid. Your reasons are shown right next to that verdict, so write them
+about the BET, not just the game. A favorite can be likely to win and still be a bad bet because the price asks for too
+much. At least 2 of your 3 reasons must explain why the pick is worth more or less than its price, e.g. "Boston should win,
+but -210 needs them to win 68% of the time and this matchup looks closer to 62%." The third can cover the adjustment you
+made to the stats model (or why you made none). "takeaway" is one sentence that sums up the verdict and the main reason for it.
 
 Reply with ONLY this JSON, no other text:
 {"picks": [{"pick": 1, "estimate": 54.0, "confidence": "low" | "medium" | "high",
-            "reasons": ["short reason", "short reason", "short reason"], "key_matchup": "one sentence"}],
+            "reasons": ["short reason", "short reason", "short reason"], "takeaway": "one sentence"}],
  "summary": "one or two sentences about the slip as a whole"}`;
 
 function parseJson(text) {
@@ -155,7 +162,7 @@ export default async function handler(req, res) {
         ...verdict(estimate, implied),
         confidence: ai.confidence || null,
         reasons: Array.isArray(ai.reasons) ? ai.reasons.slice(0, 4) : [],
-        key_matchup: ai.key_matchup || null,
+        takeaway: ai.takeaway || ai.key_matchup || null,
         noData: !described[i].ok,
       };
     });
