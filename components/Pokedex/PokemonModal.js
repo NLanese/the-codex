@@ -3,19 +3,21 @@ import ReactModal from "react-modal";
 import { OstrichButton, OstrichTabBar, FormText, OstrichSelectionBox } from "@ostrich_development/ostrich-components";
 
 import StatPlanner, { NaturePicker } from "./StatPlanner";
+import ItemPicker from "./ItemPicker";
 import {
-    buttonProps, tabBarProps, Types, TypeBadge, StatBar, SectionHeading,
+    buttonProps, tabBarProps, Types, TypeBadge, StatBar, SectionHeading, SectionLabel,
     ink, lime, limeDeep, muted, text, line, wash, card, boost, cut, font, STAT_COLORS,
 } from "./pokedexTheme";
 import {
     spriteUrl, dexLabel, displayName, methodLabels, capitalize, sum, splitShared, CHAMPIONS_MOVE_BIT,
+    chosenAbility, chosenItem, MOVE_TAGS, moveTagList,
 } from "../../constants/projects/pokedex/dexData";
 import {
     STAT_LABELS, NEUTRAL_NATURE, naturedStats, championsMaxStats, championsStats, getNature,
 } from "../../constants/projects/pokedex/statMath";
 
 export const MAX_OPEN = 3
-export const DEFAULT_BUILD = { nature: NEUTRAL_NATURE, sp: [0, 0, 0, 0, 0, 0] }
+export const DEFAULT_BUILD = { nature: NEUTRAL_NATURE, sp: [0, 0, 0, 0, 0, 0], ability: null, item: null }
 
 // Order moves are grouped by in the Moves section (types not listed go last, alphabetically)
 const MOVE_TYPE_ORDER = [
@@ -224,7 +226,7 @@ function learnText(m) {
 
 // Moves list. Clicking a move opens its details underneath (click again to close).
 // maxWidth: used when only one Pokémon is open, so the table doesn't stretch across the whole modal
-function MoveTable({ rows, expanded, onToggle, maxWidth }) {
+function MoveTable({ rows, expandedIdx, onToggle, maxWidth }) {
     if (!rows.length) return <div style={{ fontSize: 13, color: muted, padding: "8px 0" }}>No moves match.</div>
     const cell = { padding: "5px 8px" }
     return (
@@ -239,7 +241,7 @@ function MoveTable({ rows, expanded, onToggle, maxWidth }) {
                 </thead>
                 <tbody>
                     {rows.map((m) => {
-                        const open = expanded.has(m.idx)
+                        const open = expandedIdx === m.idx
                         return (
                             <React.Fragment key={m.idx}>
                                 <tr
@@ -265,6 +267,14 @@ function MoveTable({ rows, expanded, onToggle, maxWidth }) {
                                                 <span>{learnText(m) || "—"}</span>
                                                 <span style={{ color: muted, fontWeight: 700 }}>PP</span>
                                                 <span>{m.pp ?? "—"}</span>
+                                                <span style={{ color: muted, fontWeight: 700 }}>Tags</span>
+                                                <span style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                                                    {moveTagList(m).length ? moveTagList(m).map((t) => (
+                                                        <span key={t} title={MOVE_TAGS[t].note} style={{ fontSize: 11.5, fontWeight: 600, padding: "1px 7px", borderRadius: 999, border: `1px solid ${line}`, backgroundColor: card, cursor: "help" }}>
+                                                            {MOVE_TAGS[t].label}
+                                                        </span>
+                                                    )) : "—"}
+                                                </span>
                                                 {m.desc && m.desc !== m.effect && (
                                                     <>
                                                         <span style={{ color: muted, fontWeight: 700 }}>In game</span>
@@ -297,15 +307,9 @@ export default function PokemonModal({
     const [moveQuery, setMoveQuery] = useState("")
     const [moveCats, setMoveCats] = useState([])        // Physical / Special / Status toggles; none = all
     const [champsMoves, setChampsMoves] = useState(false) // only moves usable in Pokémon Champions
-    const [openMoves, setOpenMoves] = useState(new Set()) // "slug:moveIndex" rows that are expanded
+    const [openMove, setOpenMove] = useState(null)   // "slug:moveIndex" of the one expanded move, or null
     const toggleCat = (c) => setMoveCats((all) => (all.includes(c) ? all.filter((x) => x !== c) : [...all, c]))
-    const toggleMove = (slug, idx) => setOpenMoves((all) => {
-        const key = `${slug}:${idx}`
-        const next = new Set(all)
-        if (next.has(key)) next.delete(key)
-        else next.add(key)
-        return next
-    })
+    const toggleMove = (slug, idx) => setOpenMove((key) => (key === `${slug}:${idx}` ? null : `${slug}:${idx}`))
 
     const natureOf = (slug) => natures[slug] || NEUTRAL_NATURE
     const buildOf = (slug) => builds[slug] || DEFAULT_BUILD
@@ -451,18 +455,43 @@ export default function PokemonModal({
                         ))}
                     </Section>
 
-                    <Section title="Abilities">
-                        {list.map((p) => (
-                            <div key={p.slug} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                                {p.abilities.map(([a, hidden]) => (
-                                    <div key={a}>
-                                        <span style={{ fontWeight: 700, fontSize: 14 }}>{dex.abilities[a]?.name}</span>
-                                        {hidden ? <span style={{ marginLeft: 6, fontSize: 11, padding: "1px 6px", borderRadius: 6, backgroundColor: ink, color: lime }}>Hidden</span> : null}
-                                        <div style={{ fontSize: 13, color: muted, lineHeight: 1.4 }}>{dex.abilities[a]?.effect || "No description yet."}</div>
+                    <Section title="Ability & item">
+                        {list.map((p) => {
+                            const build = buildOf(p.slug)
+                            const chosen = chosenAbility(p, dex, build)
+                            const setAbility = (a) => onBuild(p.slug, { ...build, ability: dex.abilities[a]?.slug })
+                            return (
+                                <div key={p.slug}>
+                                    <SectionLabel style={{ marginTop: 0 }}>Ability</SectionLabel>
+                                    <div role="radiogroup" aria-label={`${displayName(p)}'s ability`} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                                        {p.abilities.map(([a, hidden]) => (
+                                            <div key={a}>
+                                                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                                    <OstrichSelectionBox
+                                                        option={dex.abilities[a]?.name}
+                                                        selected={chosen === a}
+                                                        onSelect={() => setAbility(a)}
+                                                        style={{ alignItems: "center" }}
+                                                        markerAreaStyle={{ height: "auto" }}
+                                                        markerStyle={{ width: 18, height: 18, minWidth: 18, minHeight: 18, margin: 0, padding: 0, borderWidth: 1.5, borderColor: "#b9bfd3", backgroundColor: card }}
+                                                        selectedMarkerStyle={{ backgroundColor: ink, borderColor: ink }}
+                                                        labelStyle={{ fontFamily: font, fontSize: 14, fontWeight: 700, color: text, margin: 0, paddingLeft: 8 }}
+                                                    />
+                                                    {hidden ? <span style={{ fontSize: 11, padding: "1px 6px", borderRadius: 6, backgroundColor: ink, color: lime }}>Hidden</span> : null}
+                                                </div>
+                                                <div style={{ fontSize: 13, color: muted, lineHeight: 1.4, paddingLeft: 26 }}>{dex.abilities[a]?.effect || "No description yet."}</div>
+                                            </div>
+                                        ))}
                                     </div>
-                                ))}
-                            </div>
-                        ))}
+                                    <SectionLabel>Held item</SectionLabel>
+                                    {p.isMega ? (
+                                        <div style={{ fontSize: 13, color: muted, lineHeight: 1.4 }}>Mega Evolutions can't hold an item.</div>
+                                    ) : (
+                                        <ItemPicker dex={dex} item={chosenItem(p, dex, build)} onChange={(item) => onBuild(p.slug, { ...build, item })} />
+                                    )}
+                                </div>
+                            )
+                        })}
                     </Section>
 
                     <Section
@@ -526,7 +555,7 @@ export default function PokemonModal({
                                         <MoveTable
                                             rows={rows}
                                             maxWidth={list.length === 1 ? 860 : undefined}
-                                            expanded={new Set([...openMoves].filter((k) => k.startsWith(`${p.slug}:`)).map((k) => Number(k.split(":")[1])))}
+                                            expandedIdx={openMove?.startsWith(`${p.slug}:`) ? Number(openMove.split(":")[1]) : null}
                                             onToggle={(idx) => toggleMove(p.slug, idx)}
                                         />
                                     )}

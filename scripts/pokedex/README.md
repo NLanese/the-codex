@@ -24,6 +24,13 @@ Commit the generated `public/data/pokedex/pokedex.json` so Vercel serves it.
 | Abilities (+ hidden) | `/pokemon`, descriptions from `/ability` |
 | Evolutions | `/evolution-chain`, with how each step happens (level, item, trade...) |
 | Moves | `/pokemon` learnsets, details from `/move`. Stored as `[moveIndex, methodBits, level]` |
+<<<<<<< Updated upstream
+=======
+| Champions movepools | [Pokémon Showdown's Champions mod](https://github.com/smogon/pokemon-showdown/tree/master/data/mods/champions) `learnsets.ts`, re-downloaded once a day. Megas use their base form's list |
+| Move power, accuracy, type, PP, effect chance | PokéAPI's `/move`, then Pokémon Champions' changes from the same Showdown mod's `moves.ts`. Every move uses Champions PP (8, 12, 16 or 20) |
+| Move tags (contact, punch, slicing...) | Showdown's move `flags` from `moves.ts`, with the Champions mod's changes on top. Only flags abilities and items react to are kept (`MOVE_TAG_FLAGS`) |
+| Held items | Showdown's `items.ts` with the Champions mod's availability on top, descriptions from `text/items.ts`. Champions-legal only, no Mega Stones |
+>>>>>>> Stashed changes
 | Games present in | games it learns moves in, its game index entries, and its Pokédex entries |
 
 Natured stats, Pokémon Champions max stats and the Stat Point builds are worked out in the

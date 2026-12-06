@@ -138,12 +138,18 @@ export function prepareDex(raw) {
     })
     const maxGen = Math.max(1, ...pokemon.map((p) => p.gen || 1), ...versions.map((v) => v.gen || 1))
 
+    // Held items (Pokémon Champions-legal, no Mega Stones)
+    const items = raw.items || []
+    const itemById = new Map(items.map((i) => [i.id, i]))
+
     return {
         ...raw,
         versions,
         pokemon,
         bySlug,
         mainByDex,
+        items,
+        itemById,
         championsIndex,
         // false until the data is synced with Champions move lists (scripts/pokedex/syncPokedex.mjs)
         hasChampionsMoves: pokemon.some((p) => p.moves.some((m) => m[1] & 32)),
@@ -403,3 +409,43 @@ export function splitShared(sets) {
     const only = sets.map((s, i) => [...s].filter((x) => sets.every((o, j) => j === i || !o.has(x))))
     return { shared, only }
 }
+
+//////////////////////////////
+// Ability and held item    //
+//////////////////////////////
+
+// The ability a build uses: the saved one if this Pokémon can have it, otherwise its first ability.
+// Builds store the ability's slug (indexes change between syncs). Returns an index into dex.abilities.
+export function chosenAbility(p, dex, build) {
+    const saved = build?.ability
+    const match = saved && p.abilities.find(([a]) => dex.abilities[a]?.slug === saved)
+    return (match || p.abilities[0])?.[0] ?? null
+}
+
+// The item a build holds, or null. Megas can't hold items in Champions.
+export const chosenItem = (p, dex, build) => (!p.isMega && build?.item && dex.itemById.get(build.item)) || null
+
+//////////////////////////////
+// Move tags                //
+//////////////////////////////
+
+// Showdown's move flags, in the order they're shown, with what each one interacts with
+export const MOVE_TAGS = {
+    contact: { label: "Contact", note: "Makes contact: boosted by Tough Claws; triggers Rough Skin, Iron Barbs, Static and Rocky Helmet" },
+    punch: { label: "Punching", note: "Boosted by Iron Fist" },
+    bite: { label: "Biting", note: "Boosted by Strong Jaw" },
+    slicing: { label: "Slicing", note: "Boosted by Sharpness" },
+    sound: { label: "Sound", note: "Boosted by Punk Rock; blocked by Soundproof" },
+    pulse: { label: "Pulse", note: "Boosted by Mega Launcher" },
+    bullet: { label: "Ballistic", note: "Blocked by Bulletproof" },
+    wind: { label: "Wind", note: "Triggers Wind Rider and Wind Power" },
+    dance: { label: "Dance", note: "Copied by Dancer" },
+    powder: { label: "Powder", note: "Grass types and Overcoat are immune" },
+    heal: { label: "Healing", note: "Gets priority from Triage" },
+    charge: { label: "Two-turn", note: "Charges up on the first turn and attacks on the second" },
+    recharge: { label: "Recharge", note: "The user can't act on the next turn" },
+    bypasssub: { label: "Ignores Substitute", note: "Hits through Substitute" },
+    reflectable: { label: "Reflectable", note: "Bounced back by Magic Bounce" },
+    defrost: { label: "Thaws user", note: "Thaws the user out if it's frozen" },
+}
+export const moveTagList = (m) => Object.keys(MOVE_TAGS).filter((t) => m.tags?.includes(t))

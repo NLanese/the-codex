@@ -153,7 +153,218 @@ async function download() {
     const abilityUrls = [...new Set(pokemon.flatMap((p) => p.abilities.map((a) => a.ability.url)))];
     const abilities = (await pool("Abilities", abilityUrls, (u) => getJSON(u))).filter(Boolean);
 
+<<<<<<< Updated upstream
     return { pokemon, species: [...species, ...extraSpecies], chains, versionGroups, versions, moves, abilities };
+=======
+    const championsLearnsets = await getChampionsLearnsets();
+    const championsMoves = await getChampionsMoveChanges();
+    const championsItems = await getChampionsItems();
+    const moveTags = await getMoveTags();
+
+    return { pokemon, species: [...species, ...extraSpecies], chains, versionGroups, versions, moves, abilities, championsLearnsets, championsMoves, championsItems, moveTags };
+}
+
+// ---------------------------------------------------------------- Pokémon Champions (from Showdown)
+// PokéAPI is months behind on Champions, so its movepools and move changes come from Pokémon
+// Showdown's Champions mod instead, which is kept up to date with each regulation.
+const SHOWDOWN_DATA = "https://raw.githubusercontent.com/smogon/pokemon-showdown/master/data/";
+const SHOWDOWN_CHAMPIONS = SHOWDOWN_DATA + "mods/champions/";
+
+// Downloads one file of the mod (re-downloaded once a day, since it changes often)
+const getShowdownChampionsFile = (name) => getShowdownFile(`mods/champions/${name}`);
+
+// Downloads one file of Showdown's data folder, e.g. "items.ts" or "mods/champions/items.ts"
+async function getShowdownFile(name) {
+    const file = path.join(CACHE, "showdown_" + name.replace("mods/champions/", "champions_").replace(/\//g, "_"));
+    let text = null;
+    if (!REFRESH && fs.existsSync(file) && (OFFLINE || Date.now() - fs.statSync(file).mtimeMs < 24 * 3600 * 1000)) {
+        text = fs.readFileSync(file, "utf8");
+    } else if (!OFFLINE) {
+        try {
+            const res = await fetch(SHOWDOWN_DATA + name, { headers: { "User-Agent": "the-codex-pokedex-sync" } });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            text = await res.text();
+            fs.mkdirSync(CACHE, { recursive: true });
+            fs.writeFileSync(file, text);
+        } catch (err) {
+            if (fs.existsSync(file)) text = fs.readFileSync(file, "utf8");
+            console.warn(`  Couldn't download Showdown's Champions ${name} (${err.message})${text ? "; using the cached copy." : "."}`);
+        }
+    }
+    return text;
+}
+
+async function getChampionsLearnsets() {
+    const text = await getShowdownChampionsFile("learnsets.ts");
+    if (!text) {
+        console.warn("  No Showdown Champions movepools; falling back to PokéAPI's (often incomplete).");
+        return null;
+    }
+    return parseShowdownLearnsets(text);
+}
+
+async function getChampionsMoveChanges() {
+    const text = await getShowdownChampionsFile("moves.ts");
+    if (!text) {
+        console.warn("  No Showdown Champions move changes; moves keep their main-series power, accuracy and type.");
+        return null;
+    }
+    return parseShowdownMoveChanges(text);
+}
+
+// Move tags (contact, punch, slicing...) from Showdown's move flags, with Champions' changes on top.
+// -> { showdownMoveId: ["contact", "slicing"] }
+async function getMoveTags() {
+    const [baseText, champText] = await Promise.all([getShowdownFile("moves.ts"), getShowdownChampionsFile("moves.ts")]);
+    if (!baseText) {
+        console.warn("  No Showdown move data; moves will have no tags (contact, punch...).");
+        return null;
+    }
+    return parseShowdownMoveTags(baseText, champText || "");
+}
+
+// PokéAPI move slug -> Showdown move id ("vice-grip" is "visegrip" on Showdown)
+const SHOWDOWN_MOVE_ALIASES = { "vice-grip": "visegrip" };
+export const showdownMoveId = (slug) => SHOWDOWN_MOVE_ALIASES[slug] || slug.replace(/-/g, "");
+
+// Only the flags abilities, items and moves react to; the rest are simulator bookkeeping
+export const MOVE_TAG_FLAGS = [
+    "contact", "punch", "bite", "slicing", "sound", "pulse", "bullet", "wind", "dance", "powder",
+    "heal", "charge", "recharge", "bypasssub", "reflectable", "defrost",
+];
+
+export function parseShowdownMoveTags(baseText, champText) {
+    const flagsOf = (body) => {
+        const f = body.match(/^\t\tflags: \{([\s\S]*?)\},/m)?.[1];
+        return f === undefined ? undefined : [...f.matchAll(/([a-z]+): 1/g)].map((x) => x[1]).filter((x) => MOVE_TAG_FLAGS.includes(x));
+    };
+    const out = {};
+    for (const [id, body] of Object.entries(showdownBlocks(baseText))) {
+        const flags = flagsOf(body);
+        if (flags !== undefined) out[id] = flags;
+    }
+    for (const [id, body] of Object.entries(showdownBlocks(champText))) {
+        const flags = flagsOf(body);   // a Champions entry with flags replaces them all
+        if (flags !== undefined) out[id] = flags;
+    }
+    return out;
+}
+
+// moves.ts -> { showdownMoveId: { power?, acc?, type?, pp?, chance? } } for the stats Champions changed
+export function parseShowdownMoveChanges(text) {
+    const out = {};
+    const entry = /^\t([a-z0-9]+): \{\n([\s\S]*?)^\t\},?$/gm;
+    let m;
+    while ((m = entry.exec(text))) {
+        const body = m[2];
+        const field = (name) => body.match(new RegExp(`^\\t\\t${name}: (.+?),`, "m"))?.[1];
+        const change = {};
+        const bp = field("basePower");
+        if (bp !== undefined) change.power = Number(bp);
+        const acc = field("accuracy");
+        if (acc !== undefined) change.acc = acc === "true" ? null : Number(acc);   // true = never misses
+        const type = field("type");
+        if (type !== undefined) change.type = type.replace(/"/g, "").toLowerCase();
+        const pp = field("pp");
+        if (pp !== undefined) change.pp = Number(pp);
+        const chance = body.match(/^\t\tsecondary: \{\n\t\t\tchance: (\d+)/m);
+        if (chance) change.chance = Number(chance[1]);
+        if (Object.keys(change).length) out[m[1]] = change;
+    }
+    return out;
+}
+
+// Held items usable in Champions: Showdown's main item list, with the Champions mod's
+// availability changes on top, and the short descriptions from data/text/items.ts
+async function getChampionsItems() {
+    const [baseText, modText, descText] = await Promise.all([
+        getShowdownFile("items.ts"), getShowdownChampionsFile("items.ts"), getShowdownFile("text/items.ts"),
+    ]);
+    if (!baseText || !modText) {
+        console.warn("  No Showdown item data; the Pokédex will have no held items.");
+        return null;
+    }
+    return parseShowdownItems(baseText, modText, descText || "");
+}
+
+const showdownBlocks = (text) => {
+    const out = {};
+    for (const m of text.matchAll(/^\t([a-z0-9]+): \{\n([\s\S]*?)^\t\},?$/gm)) out[m[1]] = m[2];
+    return out;
+};
+
+// -> [{ id, name, desc }] sorted by name
+export function parseShowdownItems(baseText, modText, descText) {
+    const base = showdownBlocks(baseText);
+    const mod = showdownBlocks(modText);
+    const desc = showdownBlocks(descText);
+    const nonstandard = (body) => body?.match(/^\t\tisNonstandard: (.+?),/m)?.[1];
+    const items = [];
+    for (const [id, body] of Object.entries(base)) {
+        const status = mod[id] && nonstandard(mod[id]) !== undefined ? nonstandard(mod[id]) : nonstandard(body);
+        if (status !== undefined && status !== "null") continue;   // "Past", "Unobtainable"... = not in Champions
+        if (/^\t\tmegaStone:/m.test(body)) continue;   // Mega Stones aren't offered (each Mega has its own entry)
+        const name = body.match(/^\t\tname: "(.+?)",/m)?.[1];
+        if (!name) continue;
+        const item = { id, name, desc: desc[id]?.match(/^\t\tshortDesc: "(.+?)",/m)?.[1]?.replace(/\\"/g, '"') || "" };
+        items.push(item);
+    }
+    return items.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Champions shows every move with 8, 12, 16 or 20 PP: main-series PP 5, 10, 15 or 20+.
+// Sketch, Struggle and Revival Blessing keep their 1 PP.
+const FIXED_PP = new Set(["sketch", "struggle", "revival-blessing"]);
+export function championsPP(slug, pp) {
+    if (pp == null || FIXED_PP.has(slug)) return pp;
+    return ((Math.min(pp, 20) / 5) + 1) * 4;
+}
+
+// Champions effect changes the PokéAPI text can't pick up from a new effect chance alone
+const CHAMPIONS_EFFECT_TEXT = {
+    "freeze-dry": {
+        effect: "Super-effective against Water.",
+        desc: "The user attacks by rapidly lowering targets’ temperature. This move is super effective on Water-type Pokémon.",
+    },
+    "make-it-rain": { effect: "Lowers the user’s Special Attack by two stages." },
+    "toxic-thread": { effect: "Poisons the target and lowers its Speed by two stages." },
+    "dire-claw": { effect: "Has a 30% chance to poison, paralyze, or put the target to sleep." },
+};
+
+// learnsets.ts -> { showdownId: ["moveid", ...] }
+export function parseShowdownLearnsets(text) {
+    const out = {};
+    const entry = /^\t([a-z0-9]+): \{\n([\s\S]*?)^\t\},?$/gm;
+    let m;
+    while ((m = entry.exec(text))) {
+        const block = m[2].match(/^\t\tlearnset: \{\n([\s\S]*?)^\t\t\},?$/m);
+        if (!block) continue;
+        out[m[1]] = [...block[1].matchAll(/^\t\t\t([a-z0-9]+): \[/gm)].map((x) => x[1]);
+    }
+    return out;
+}
+
+// Showdown names a few default forms differently from PokéAPI
+const SHOWDOWN_ALIASES = {
+    "meowstic-female": "meowsticf",
+    "indeedee-female": "indeedeef",
+    "basculegion-female": "basculegionf",
+    "oinkologne-female": "oinkolognef",
+    floette: "floetteeternal",
+};
+
+// PokéAPI slug -> Showdown learnset id. Megas use their base form's list, and default-form
+// suffixes are dropped one at a time ("lycanroc-midday" -> "lycanroc").
+export function showdownIdFor(slug, learnsets) {
+    const base = slug.replace(/-mega(-[a-z])?$/, "");
+    if (SHOWDOWN_ALIASES[base] && learnsets[SHOWDOWN_ALIASES[base]]) return SHOWDOWN_ALIASES[base];
+    const parts = base.split("-");
+    for (let n = parts.length; n > 0; n--) {
+        const id = parts.slice(0, n).join("");
+        if (learnsets[id]) return id;
+    }
+    return null;
+>>>>>>> Stashed changes
 }
 
 // ---------------------------------------------------------------- helpers
@@ -281,6 +492,7 @@ export function buildDataset(raw) {
 
     // Moves
     const moveList = raw.moves
+<<<<<<< Updated upstream
         .map((m) => ({
             slug: m.name,
             name: en(m.names) || pretty(m.name),
@@ -293,6 +505,34 @@ export function buildDataset(raw) {
             desc: clean(enLast(m.flavor_text_entries, "flavor_text") || ""),   // newest in-game description
         }))
         .sort((a, b) => a.name.localeCompare(b.name));
+=======
+        .map((m) => {
+            const sid = showdownMoveId(m.name);
+            const change = champMoves?.[sid] || {};
+            if (Object.keys(change).length) changedMoves++;
+            const pokeapi = change.chance !== undefined ? { ...m, effect_chance: change.chance } : m;
+            const text = champMoves ? CHAMPIONS_EFFECT_TEXT[m.name] || {} : {};
+            const pp = change.pp ?? m.pp ?? null;
+            return {
+                slug: m.name,
+                name: en(m.names) || pretty(m.name),
+                type: change.type ?? m.type?.name ?? null,
+                cat: m.damage_class?.name || null,
+                power: change.power ?? m.power ?? null,
+                acc: change.acc !== undefined ? change.acc : m.accuracy ?? null,
+                pp: champMoves ? championsPP(m.name, pp) : pp,
+                effect: text.effect ?? moveEffect(pokeapi),
+                desc: text.desc ?? clean(enLast(m.flavor_text_entries, "flavor_text") || ""),   // newest in-game description
+                tags: raw.moveTags?.[sid] || [],   // contact, punch, slicing... (see MOVE_TAG_FLAGS)
+            };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+    if (champMoves) console.log(`  Champions move changes (Showdown): ${changedMoves} moves, plus Champions PP for all`);
+    if (raw.moveTags) {
+        const untagged = moveList.filter((m) => !raw.moveTags[showdownMoveId(m.slug)]).map((m) => m.slug);
+        if (untagged.length) console.warn(`  ${untagged.length} moves not in Showdown, so no tags: ${untagged.slice(0, 8).join(", ")}${untagged.length > 8 ? " ..." : ""}`);
+    }
+>>>>>>> Stashed changes
     const moveIndex = new Map(moveList.map((m, i) => [m.slug, i]));
     const moveNames = new Map(moveList.map((m) => [m.slug, m.name]));
 
@@ -415,6 +655,32 @@ export function buildDataset(raw) {
         if (!e.games.length) e.games = main.games;
     });
 
+<<<<<<< Updated upstream
+=======
+    // Champions movepools from Showdown. Runs after borrowing, so each form gets its own copy.
+    const unknownMoves = new Set();
+    let championsCount = 0;
+    if (showdown) {
+        const moveBySid = new Map(moveList.map((m, i) => [showdownMoveId(m.slug), i]));
+        entries.forEach((e) => {
+            const id = showdownIdFor(e.slug, showdown);
+            if (!id) return;
+            const byIdx = new Map(e.moves.map((m) => [m[0], [...m]]));
+            showdown[id].forEach((sid) => {
+                const idx = moveBySid.get(sid);
+                if (idx === undefined) return unknownMoves.add(sid);
+                const row = byIdx.get(idx) || [idx, 0, null];
+                row[1] |= CHAMPIONS_BIT;
+                byIdx.set(idx, row);
+            });
+            e.moves = [...byIdx.values()].sort((a, b) => a[0] - b[0]);
+            championsCount++;
+        });
+        console.log(`  Champions movepools (Showdown): ${championsCount} Pokémon/forms`);
+        if (unknownMoves.size) console.warn(`  Showdown moves not in PokéAPI, skipped: ${[...unknownMoves].join(", ")}`);
+    }
+
+>>>>>>> Stashed changes
     entries.sort((a, b) => a.dex - b.dex || b.def - a.def || a.id - b.id);
 
     return {
@@ -423,6 +689,7 @@ export function buildDataset(raw) {
         versions: versionList.map(({ order, ...v }) => v),
         moves: moveList,
         abilities: abilityList,
+        items: raw.championsItems || [],   // held items usable in Pokémon Champions
         chains: chainList,
         pokemon: entries,
     };
