@@ -1,8 +1,8 @@
 // Damage calculation, following Pokémon Showdown's (Gen 9) formula at level 50.
 //
 // Covers: the base formula, the random roll (85-100%), STAB, type effectiveness, and the
-// abilities and held items below that change damage. Not yet: critical hits, weather,
-// terrain, screens, stat boosts, burns, or Doubles spread damage.
+// abilities and held items below that change damage, Doubles spread damage and weather.
+// Not yet: critical hits, terrain, screens, stat boosts or burns.
 
 import { defensiveMatchups } from "./typeChart"
 
@@ -32,6 +32,17 @@ function chain(mods) {
 
 // Normal moves that become another type, with 1.2× power
 const TYPE_CHANGERS = { aerilate: "flying", pixilate: "fairy", refrigerate: "ice", galvanize: "electric", dragonize: "dragon" }
+// Moves these abilities leave alone (they set their own type)
+const KEEPS_TYPE = new Set(["judgment", "multi-attack", "natural-gift", "revelation-dance", "techno-blast", "terrain-pulse", "weather-ball"])
+
+// The move's type after the attacker's ability -> { type, boosted } (boosted = the 1.2× power bonus)
+function abilityMoveType(ability, move) {
+    const keeps = KEEPS_TYPE.has(move.slug)
+    if (ability === "normalize" && !keeps && move.slug !== "hidden-power" && move.slug !== "struggle") return { type: "normal", boosted: true }
+    if (TYPE_CHANGERS[ability] && move.type === "normal" && !keeps) return { type: TYPE_CHANGERS[ability], boosted: true }
+    if (ability === "liquidvoice" && (move.tags || []).includes("sound")) return { type: "water", boosted: false }
+    return { type: move.type, boosted: false }
+}
 
 // Defender abilities that make it immune to a move
 const IMMUNITIES = {
@@ -164,13 +175,29 @@ function itemDamageTaken(item, m, eff) {
 }
 
 ////////////////////////////
+// Weather                //
+////////////////////////////
+
+export const WEATHERS = { sun: "Sun", rain: "Rain", sand: "Sandstorm", snow: "Snow" }
+const WEATHER_BALL = { sun: "fire", rain: "water", sand: "rock", snow: "ice" }
+
+// Sun and rain: 1.5× or 0.5× damage for Fire and Water moves (Hydro Steam is boosted in sun too)
+function weatherDamage(weather, m) {
+    if (weather === "sun") return m.slug === "hydro-steam" || m.type === "fire" ? 6144 : m.type === "water" ? 2048 : null
+    if (weather === "rain") return m.type === "water" ? 6144 : m.type === "fire" ? 2048 : null
+    return null
+}
+
+////////////////////////////
 // The calculation        //
 ////////////////////////////
 
 // Every possible damage roll, lowest to highest (16 rolls: 85% to 100%)
 //   attacker / defender: { types: [...], stats: [hp, atk, def, spa, spd, spe], ability?: slug, item?: id, slug? }
-//   move: { type, cat: "physical" | "special", power, tags?: [...] }   level: 50 in Champions
-export function damageRolls(attacker, defender, move, level = LEVEL) {
+//   move: { slug, type, cat: "physical" | "special", power, tags?: [...], spread?: true }
+//   options: doubles: a spread move hitting more than one target (0.75×)
+//            weather: "sun" | "rain" | "sand" | "snow" | null      level: 50 in Champions
+export function damageRolls(attacker, defender, move, { doubles = false, weather = null, level = LEVEL } = {}) {
     if (!move || move.cat === "status" || !move.power) return null
     const physical = move.cat === "physical"
     const atkAbility = id(attacker.ability)
@@ -178,9 +205,16 @@ export function damageRolls(attacker, defender, move, level = LEVEL) {
     const atkItem = id(attacker.item)
     const defItem = id(defender.item)
 
-    // Type-changing abilities turn Normal moves into their type first
-    const changedType = move.type === "normal" ? TYPE_CHANGERS[atkAbility] : null
-    const m = { ...move, type: changedType || move.type, tags: move.tags || [] }
+    // Cloud Nine and Air Lock cancel the weather
+    if ([atkAbility, defAbility].some((a) => a === "cloudnine" || a === "airlock")) weather = null
+
+    // Weather Ball becomes the weather's type with 100 power
+    const ball = move.slug === "weather-ball" && WEATHER_BALL[weather]
+    const moved = ball ? { ...move, type: ball, power: 100 } : move
+
+    // Type-changing abilities (Pixilate, Liquid Voice, Normalize...) act first
+    const typed = abilityMoveType(atkAbility, moved)
+    const m = { ...moved, type: typed.type, tags: move.tags || [] }
 
     let effectiveness = defensiveMatchups(defender.types)[m.type] ?? 1
     const immuneBy = IMMUNITIES[defAbility]?.(m) || (defAbility === "wonderguard" && effectiveness <= 1)
@@ -190,17 +224,32 @@ export function damageRolls(attacker, defender, move, level = LEVEL) {
     const keep = (list) => list.filter((x) => x != null)
 
     // 1. Move power
-    const powerMods = keep([changedType ? 4915 : null, abilityPower(atkAbility, m, move.power), itemPower(atkItem, m, physical)])
-    const power = Math.max(1, applyMod(move.power, chain(powerMods)))
+    const solarHalved = (m.slug === "solar-beam" || m.slug === "solar-blade") && ["rain", "sand", "snow"].includes(weather)
+    const sandForce = atkAbility === "sandforce" && weather === "sand" && ["rock", "ground", "steel"].includes(m.type)
+    const powerMods = keep([
+        typed.boosted ? 4915 : null, abilityPower(atkAbility, m, m.power), itemPower(atkItem, m, physical),
+        solarHalved ? 2048 : null, sandForce ? 5325 : null,
+    ])
+    const power = Math.max(1, applyMod(m.power, chain(powerMods)))
 
     // 2. Attacking and defending stats
-    const atkMods = keep([abilityAttack(atkAbility, m, physical), itemAttack(atkItem, physical, attacker), abilityAttackTaken(defAbility, m)])
+    const solarPower = atkAbility === "solarpower" && weather === "sun" && !physical
+    const atkMods = keep([abilityAttack(atkAbility, m, physical), itemAttack(atkItem, physical, attacker), abilityAttackTaken(defAbility, m), solarPower ? 6144 : null])
     const defMods = keep([abilityDefense(defAbility, physical), itemDefense(defItem, physical)])
     const atk = applyMod(attacker.stats[physical ? 1 : 3], chain(atkMods))
-    const def = applyMod(defender.stats[physical ? 2 : 4], chain(defMods))
+    // Sandstorm: Rock types get 1.5× Sp. Def. Snow: Ice types get 1.5× Defense.
+    let defStat = defender.stats[physical ? 2 : 4]
+    if ((weather === "sand" && !physical && defender.types.includes("rock")) || (weather === "snow" && physical && defender.types.includes("ice"))) {
+        defStat = modify(defStat, 1.5)
+    }
+    const def = applyMod(defStat, chain(defMods))
 
     // 3. Base damage, then each roll
-    const base = tr(tr(tr((2 * level) / 5 + 2) * power * atk / def) / 50) + 2
+    let base = tr(tr(tr((2 * level) / 5 + 2) * power * atk / def) / 50) + 2
+    const spreadHit = doubles && !!move.spread
+    if (spreadHit) base = applyMod(base, 3072)   // spread moves do 0.75× in Doubles
+    const weatherMod = weatherDamage(weather, m)
+    if (weatherMod) base = applyMod(base, weatherMod)
     const stab = attacker.types.includes(m.type)
     const stabMod = stab ? (atkAbility === "adaptability" ? 8192 : 6144) : null
     const finalMods = keep([
@@ -219,12 +268,12 @@ export function damageRolls(attacker, defender, move, level = LEVEL) {
         if (finalMods.length) d = applyMod(d, finalMod)
         rolls.push(Math.max(1, d))
     }
-    return { rolls, effectiveness, stab, type: m.type }
+    return { rolls, effectiveness, stab, type: m.type, spreadHit }
 }
 
 // Summary for display: damage range and % of the defender's HP
-export function damageSummary(attacker, defender, move) {
-    const result = damageRolls(attacker, defender, move)
+export function damageSummary(attacker, defender, move, options) {
+    const result = damageRolls(attacker, defender, move, options)
     if (!result) return null
     const hp = defender.stats[0]
     const min = result.rolls[0]

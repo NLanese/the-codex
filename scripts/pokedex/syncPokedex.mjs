@@ -217,7 +217,7 @@ async function getMoveTags() {
         console.warn("  No Showdown move data; moves will have no tags (contact, punch...).");
         return null;
     }
-    return parseShowdownMoveTags(baseText, champText || "");
+    return { tags: parseShowdownMoveTags(baseText, champText || ""), spread: parseShowdownSpreadMoves(baseText, champText || "") };
 }
 
 // PokéAPI move slug -> Showdown move id ("vice-grip" is "visegrip" on Showdown)
@@ -229,6 +229,19 @@ export const MOVE_TAG_FLAGS = [
     "contact", "punch", "bite", "slicing", "sound", "pulse", "bullet", "wind", "dance", "powder",
     "heal", "charge", "recharge", "bypasssub", "reflectable", "defrost",
 ];
+
+// Moves that hit more than one Pokémon in Doubles (0.75× damage when they do), with Champions' changes on top
+const SPREAD_TARGETS = ["allAdjacentFoes", "allAdjacent"];
+export function parseShowdownSpreadMoves(baseText, champText) {
+    const targets = {};
+    for (const text of [baseText, champText]) {
+        for (const [id, body] of Object.entries(showdownBlocks(text || ""))) {
+            const t = body.match(/^\t\ttarget: "(.+?)",/m)?.[1];
+            if (t) targets[id] = t;
+        }
+    }
+    return new Set(Object.keys(targets).filter((id) => SPREAD_TARGETS.includes(targets[id])));
+}
 
 export function parseShowdownMoveTags(baseText, champText) {
     const flagsOf = (body) => {
@@ -508,13 +521,14 @@ export function buildDataset(raw) {
                 pp: champMoves ? championsPP(m.name, pp) : pp,
                 effect: text.effect ?? moveEffect(pokeapi),
                 desc: text.desc ?? clean(enLast(m.flavor_text_entries, "flavor_text") || ""),   // newest in-game description
-                tags: raw.moveTags?.[sid] || [],   // contact, punch, slicing... (see MOVE_TAG_FLAGS)
+                tags: raw.moveTags?.tags[sid] || [],   // contact, punch, slicing... (see MOVE_TAG_FLAGS)
+                ...(raw.moveTags?.spread.has(sid) ? { spread: true } : {}),   // hits both foes (or everyone) in Doubles
             };
         })
         .sort((a, b) => a.name.localeCompare(b.name));
     if (champMoves) console.log(`  Champions move changes (Showdown): ${changedMoves} moves, plus Champions PP for all`);
     if (raw.moveTags) {
-        const untagged = moveList.filter((m) => !raw.moveTags[showdownMoveId(m.slug)]).map((m) => m.slug);
+        const untagged = moveList.filter((m) => !raw.moveTags.tags[showdownMoveId(m.slug)]).map((m) => m.slug);
         if (untagged.length) console.warn(`  ${untagged.length} moves not in Showdown, so no tags: ${untagged.slice(0, 8).join(", ")}${untagged.length > 8 ? " ..." : ""}`);
     }
     const moveIndex = new Map(moveList.map((m, i) => [m.slug, i]));

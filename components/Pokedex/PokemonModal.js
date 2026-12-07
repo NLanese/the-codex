@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import ReactModal from "react-modal";
-import { OstrichButton, OstrichTabBar, FormText, OstrichSelectionBox } from "@ostrich_development/ostrich-components";
+import { OstrichButton, OstrichTabBar, FormText, OstrichSelectionBox, OstrichDropDown } from "@ostrich_development/ostrich-components";
 
 import StatPlanner, { NaturePicker } from "./StatPlanner";
 import ItemPicker from "./ItemPicker";
@@ -13,7 +13,7 @@ import {
     chosenAbility, chosenItem, MOVE_TAGS, moveTagList,
 } from "../../constants/projects/pokedex/dexData";
 import { defensiveMatchups, multiplierLabel } from "../../constants/projects/pokedex/typeChart";
-import { damageSummary } from "../../constants/projects/pokedex/damageCalc";
+import { damageSummary, WEATHERS } from "../../constants/projects/pokedex/damageCalc";
 import {
     STAT_LABELS, NEUTRAL_NATURE, naturedStats, championsMaxStats, championsStats, getNature,
 } from "../../constants/projects/pokedex/statMath";
@@ -272,19 +272,51 @@ function learnText(m) {
 
 // Moves list. Clicking a move opens its details underneath (click again to close).
 // maxWidth: used when only one Pokémon is open, so the table doesn't stretch across the whole modal
+const TERRAINS = { electric: "Electric Terrain", grassy: "Grassy Terrain", psychic: "Psychic Terrain", misty: "Misty Terrain" }
+
+// Weather / terrain dropdown for the Testing Space. options: { key: label }, value: key or null
+function FieldPicker({ options, none, value, onChange }) {
+    const labels = [none, ...Object.values(options)]
+    return (
+        <OstrichDropDown
+            rounded
+            noShadow
+            labelChanges
+            openOnHover={false}
+            label={options[value] || none}
+            drawers={labels}
+            onDrawerClick={(d) => {
+                const label = typeof d === "string" ? d : d?.title
+                onChange(Object.keys(options).find((k) => options[k] === label) || null)
+            }}
+            style={{ minWidth: 150, minHeight: 34, padding: 0, boxSizing: "border-box", border: `1px solid ${line}`, borderRadius: 8, backgroundColor: card }}
+            labelAreaStyle={{ boxSizing: "border-box", padding: "0 10px" }}
+            menuContainerStyle={{ left: 0 }}
+            labelStyle={{ fontFamily: font, fontSize: 13, fontWeight: 600, color: text }}
+            activeStyle={{ backgroundColor: card, borderRadius: 8 }}
+            drawerStyle={{ backgroundColor: card, borderColor: line }}
+            hoverDrawerStyle={{ backgroundColor: "#e3e7f3" }}
+            drawerLabelStyle={{ fontFamily: font, fontSize: 13, color: text, fontWeight: 500 }}
+            menuStyle={{ zIndex: 60 }}
+        />
+    )
+}
+
 // The Testing Space's answer: how much damage the move does to the other Pokémon (Champions builds, Lv. 50)
-function TestResult({ move, attacker, target, defender }) {
+function TestResult({ move, attacker, target, defender, doubles, weather }) {
     const name = displayName(target)
-    const r = damageSummary(attacker, defender, move)
+    const r = damageSummary(attacker, defender, move, { doubles, weather })
     const say = (children) => <div style={{ fontSize: 14, lineHeight: 1.5 }}>{children}</div>
     if (!r) {
         return say(move.cat === "status"
             ? <><b>{move.name}</b> doesn't do damage.</>
             : <><b>{move.name}</b> has variable power.</>)
     }
-    if (r.effectiveness === 0) return say(<>{name} is immune to <b>{move.name}</b>.</>)
+    // A type-changing ability (Pixilate, Liquid Voice...) shows the move's new type
+    const moveLabel = <><b>{move.name}</b>{r.type !== move.type ? ` (${capitalize(r.type)})` : ""}</>
+    if (r.effectiveness === 0) return say(<>{name} is immune to {moveLabel}.</>)
     const range = (a, b, unit = "") => (a === b ? `${a}${unit}` : `${a}–${b}${unit}`)
-    return say(<><b>{move.name}</b> on {name}: <b>{range(r.min, r.max)} damage</b> ({range(r.minPct, r.maxPct, "%")} of its {r.hp} HP)</>)
+    return say(<>{moveLabel} on {name}{r.spreadHit ? " in Doubles" : ""}: <b>{range(r.min, r.max)} damage</b> ({range(r.minPct, r.maxPct, "%")} of its {r.hp} HP)</>)
 }
 
 function MoveTable({ rows, expandedIdx, onToggle, maxWidth }) {
@@ -371,6 +403,8 @@ export default function PokemonModal({
     const [openMoves, setOpenMoves] = useState({})   // { slug: moveIndex }: each Pokémon can have one move open
     const [tests, setTests] = useState({})           // { slug: { stage, target } }: Testing Space steps per Pokémon
     const setTest = (slug, step) => setTests((all) => ({ ...all, [slug]: step }))
+    const [doubles, setDoubles] = useState({})       // { slug: true } = test spread moves as Doubles
+    const [field, setField] = useState({ weather: null, terrain: null })   // Testing Space weather and terrain
     const toggleCat = (c) => setMoveCats((all) => (all.includes(c) ? all.filter((x) => x !== c) : [...all, c]))
     const toggleMove = (slug, idx) => {
         setOpenMoves((all) => ({ ...all, [slug]: all[slug] === idx ? null : idx }))
@@ -647,7 +681,15 @@ export default function PokemonModal({
 
                     {/* Testing Space: the expanded move is the one being tested.
                         Test <move> -> Test on <other Pokémon> -> damage it does to that Pokémon */}
-                    <Section title="Testing Space">
+                    <Section
+                        title="Testing Space"
+                        right={
+                            <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                <FieldPicker options={WEATHERS} none="No weather" value={field.weather} onChange={(weather) => setField((f) => ({ ...f, weather }))} />
+                                <FieldPicker options={TERRAINS} none="No terrain" value={field.terrain} onChange={(terrain) => setField((f) => ({ ...f, terrain }))} />
+                            </span>
+                        }
+                    >
                         {list.map((p, c) => {
                             const move = openMoves[p.slug] != null ? dex.moves[openMoves[p.slug]] : null
                             const step = tests[p.slug] || { stage: "start" }
@@ -656,7 +698,25 @@ export default function PokemonModal({
                             if (!move) {
                                 body = <span style={{ fontSize: 13, color: muted }}>Select one of {displayName(p)}'s moves above to test it.</span>
                             } else if (step.stage === "start") {
-                                body = <OstrichButton {...buttonProps("dark")} label={`Test ${move.name}`} onClick={() => setTest(p.slug, { stage: "targets" })} />
+                                body = (
+                                    <span style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+                                        <OstrichButton {...buttonProps("dark")} label={`Test ${move.name}`} onClick={() => setTest(p.slug, { stage: "targets" })} />
+                                        {move.spread && (
+                                            <OstrichSelectionBox
+                                                option="Doubles"
+                                                selected={!!doubles[p.slug]}
+                                                singleOption={false}
+                                                markerType="box"
+                                                onSelect={() => setDoubles((all) => ({ ...all, [p.slug]: !all[p.slug] }))}
+                                                style={{ alignItems: "center" }}
+                                                markerAreaStyle={{ height: "auto" }}
+                                                markerStyle={{ width: 20, height: 20, minWidth: 20, minHeight: 20, margin: 0, padding: 0, borderRadius: 5, borderWidth: 1.5, borderColor: "#b9bfd3", backgroundColor: card }}
+                                                selectedMarkerStyle={{ backgroundColor: ink, borderColor: ink }}
+                                                labelStyle={{ fontFamily: font, fontSize: 13, fontWeight: 600, color: text, margin: 0, paddingLeft: 8, whiteSpace: "nowrap" }}
+                                            />
+                                        )}
+                                    </span>
+                                )
                             } else if (step.stage === "targets") {
                                 body = others.length ? (
                                     <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -671,7 +731,7 @@ export default function PokemonModal({
                                 const target = list.find((o) => o.slug === step.target)
                                 body = (
                                     <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
-                                        {target && <TestResult move={move} attacker={battler(p, c)} target={target} defender={battler(target, list.indexOf(target))} />}
+                                        {target && <TestResult move={move} attacker={battler(p, c)} target={target} defender={battler(target, list.indexOf(target))} doubles={!!doubles[p.slug]} weather={field.weather} />}
                                         <OstrichButton {...buttonProps("light")} label="Back to testing" onClick={() => setTest(p.slug, { stage: "targets" })} />
                                     </span>
                                 )
