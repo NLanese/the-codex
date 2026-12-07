@@ -1,22 +1,25 @@
 import React, { useMemo, useState } from "react";
 import ReactModal from "react-modal";
-import { OstrichButton, OstrichTabBar, FormText, OstrichSelectionBox } from "@ostrich_development/ostrich-components";
+import { OstrichButton, OstrichTabBar, FormText, OstrichSelectionBox, OstrichDropDown } from "@ostrich_development/ostrich-components";
 
 import StatPlanner, { NaturePicker } from "./StatPlanner";
+import ItemPicker from "./ItemPicker";
 import {
-    buttonProps, tabBarProps, Types, TypeBadge, StatBar, SectionHeading,
+    buttonProps, tabBarProps, Types, TypeBadge, StatBar, SectionHeading, SectionLabel,
     ink, lime, limeDeep, muted, text, line, wash, card, boost, cut, font, STAT_COLORS,
 } from "./pokedexTheme";
 import {
     spriteUrl, dexLabel, displayName, methodLabels, capitalize, sum, splitShared, CHAMPIONS_MOVE_BIT,
+    chosenAbility, chosenItem, MOVE_TAGS, moveTagList,
 } from "../../constants/projects/pokedex/dexData";
 import { defensiveMatchups, multiplierLabel } from "../../constants/projects/pokedex/typeChart";
+import { damageSummary, WEATHERS } from "../../constants/projects/pokedex/damageCalc";
 import {
     STAT_LABELS, NEUTRAL_NATURE, naturedStats, championsMaxStats, championsStats, getNature,
 } from "../../constants/projects/pokedex/statMath";
 
 export const MAX_OPEN = 3
-export const DEFAULT_BUILD = { nature: NEUTRAL_NATURE, sp: [0, 0, 0, 0, 0, 0] }
+export const DEFAULT_BUILD = { nature: NEUTRAL_NATURE, sp: [0, 0, 0, 0, 0, 0], ability: null, item: null }
 
 // Order moves are grouped by in the Moves section (types not listed go last, alphabetically)
 const MOVE_TYPE_ORDER = [
@@ -48,12 +51,13 @@ function columnCell(i, count) {
 }
 
 // (no title: just the divider, for sections that title themselves)
-function Section({ title, right, children }) {
+// spaceAbove: extra room above the section's divider
+function Section({ title, right, children, spaceAbove = 0 }) {
     return (
         <>
             <div style={{
                 gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap",
-                padding: title || right ? "14px 0 8px" : "6px 0 0", borderTop: `1px solid ${line}`, marginTop: 6,
+                padding: title || right ? "14px 0 8px" : "6px 0 0", borderTop: `1px solid ${line}`, marginTop: 6 + spaceAbove,
             }}>
                 {title && <SectionHeading>{title}</SectionHeading>}
                 {right}
@@ -252,7 +256,6 @@ function TypeMatchups({ types }) {
             <div style={{ fontSize: 12, color: muted, marginTop: 8, lineHeight: 1.45 }}>
                 {weak.length ? <>Weak to <b style={{ color: "#a3172a" }}>{weak.map((t) => `${capitalize(t)}${matchups[t] === 4 ? " (4×)" : ""}`).join(", ")}</b>. </> : "No weaknesses. "}
                 {immune.length ? <>Immune to <b style={{ color: text }}>{immune.map(capitalize).join(", ")}</b>. </> : null}
-                Based on type only; abilities like Levitate aren't counted.
             </div>
         </div>
     )
@@ -269,7 +272,54 @@ function learnText(m) {
 
 // Moves list. Clicking a move opens its details underneath (click again to close).
 // maxWidth: used when only one Pokémon is open, so the table doesn't stretch across the whole modal
-function MoveTable({ rows, expanded, onToggle, maxWidth }) {
+const TERRAINS = { electric: "Electric Terrain", grassy: "Grassy Terrain", psychic: "Psychic Terrain", misty: "Misty Terrain" }
+
+// Weather / terrain dropdown for the Testing Space. options: { key: label }, value: key or null
+function FieldPicker({ options, none, value, onChange }) {
+    const labels = [none, ...Object.values(options)]
+    return (
+        <OstrichDropDown
+            rounded
+            noShadow
+            labelChanges
+            openOnHover={false}
+            label={options[value] || none}
+            drawers={labels}
+            onDrawerClick={(d) => {
+                const label = typeof d === "string" ? d : d?.title
+                onChange(Object.keys(options).find((k) => options[k] === label) || null)
+            }}
+            style={{ minWidth: 150, minHeight: 34, padding: 0, boxSizing: "border-box", border: `1px solid ${line}`, borderRadius: 8, backgroundColor: card }}
+            labelAreaStyle={{ boxSizing: "border-box", padding: "0 10px" }}
+            menuContainerStyle={{ left: 0 }}
+            labelStyle={{ fontFamily: font, fontSize: 13, fontWeight: 600, color: text }}
+            activeStyle={{ backgroundColor: card, borderRadius: 8 }}
+            drawerStyle={{ backgroundColor: card, borderColor: line }}
+            hoverDrawerStyle={{ backgroundColor: "#e3e7f3" }}
+            drawerLabelStyle={{ fontFamily: font, fontSize: 13, color: text, fontWeight: 500 }}
+            menuStyle={{ zIndex: 60 }}
+        />
+    )
+}
+
+// The Testing Space's answer: how much damage the move does to the other Pokémon (Champions builds, Lv. 50)
+function TestResult({ move, attacker, target, defender, doubles, weather }) {
+    const name = displayName(target)
+    const r = damageSummary(attacker, defender, move, { doubles, weather })
+    const say = (children) => <div style={{ fontSize: 14, lineHeight: 1.5 }}>{children}</div>
+    if (!r) {
+        return say(move.cat === "status"
+            ? <><b>{move.name}</b> doesn't do damage.</>
+            : <><b>{move.name}</b> has variable power.</>)
+    }
+    // A type-changing ability (Pixilate, Liquid Voice...) shows the move's new type
+    const moveLabel = <><b>{move.name}</b>{r.type !== move.type ? ` (${capitalize(r.type)})` : ""}</>
+    if (r.effectiveness === 0) return say(<>{name} is immune to {moveLabel}.</>)
+    const range = (a, b, unit = "") => (a === b ? `${a}${unit}` : `${a}–${b}${unit}`)
+    return say(<>{moveLabel} on {name}{r.spreadHit ? " in Doubles" : ""}: <b>{range(r.min, r.max)} damage</b> ({range(r.minPct, r.maxPct, "%")} of its {r.hp} HP)</>)
+}
+
+function MoveTable({ rows, expandedIdx, onToggle, maxWidth }) {
     if (!rows.length) return <div style={{ fontSize: 13, color: muted, padding: "8px 0" }}>No moves match.</div>
     const cell = { padding: "5px 8px" }
     return (
@@ -284,7 +334,7 @@ function MoveTable({ rows, expanded, onToggle, maxWidth }) {
                 </thead>
                 <tbody>
                     {rows.map((m) => {
-                        const open = expanded.has(m.idx)
+                        const open = expandedIdx === m.idx
                         return (
                             <React.Fragment key={m.idx}>
                                 <tr
@@ -306,16 +356,24 @@ function MoveTable({ rows, expanded, onToggle, maxWidth }) {
                                     <tr style={{ backgroundColor: "#f3f1fc" }}>
                                         <td colSpan={6} style={{ padding: "4px 12px 10px 28px" }}>
                                             <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 12, rowGap: 4, fontSize: 12.5, lineHeight: 1.4 }}>
-                                                <span style={{ color: muted, fontWeight: 700 }}>Learned by</span>
-                                                <span>{learnText(m) || "—"}</span>
                                                 <span style={{ color: muted, fontWeight: 700 }}>PP</span>
                                                 <span>{m.pp ?? "—"}</span>
+                                                <span style={{ color: muted, fontWeight: 700 }}>Tags</span>
+                                                <span style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                                                    {moveTagList(m).length ? moveTagList(m).map((t) => (
+                                                        <span key={t} title={MOVE_TAGS[t].note} style={{ fontSize: 11.5, fontWeight: 600, padding: "1px 7px", borderRadius: 999, border: `1px solid ${line}`, backgroundColor: card, cursor: "help" }}>
+                                                            {MOVE_TAGS[t].label}
+                                                        </span>
+                                                    )) : "—"}
+                                                </span>
                                                 {m.desc && m.desc !== m.effect && (
                                                     <>
                                                         <span style={{ color: muted, fontWeight: 700 }}>In game</span>
                                                         <span style={{ fontStyle: "italic" }}>{m.desc}</span>
                                                     </>
                                                 )}
+                                                <span style={{ color: muted, fontWeight: 700 }}>Learned by</span>
+                                                <span>{learnText(m) || "—"}</span>
                                             </div>
                                         </td>
                                     </tr>
@@ -342,15 +400,16 @@ export default function PokemonModal({
     const [moveQuery, setMoveQuery] = useState("")
     const [moveCats, setMoveCats] = useState([])        // Physical / Special / Status toggles; none = all
     const [champsMoves, setChampsMoves] = useState(false) // only moves usable in Pokémon Champions
-    const [openMoves, setOpenMoves] = useState(new Set()) // "slug:moveIndex" rows that are expanded
+    const [openMoves, setOpenMoves] = useState({})   // { slug: moveIndex }: each Pokémon can have one move open
+    const [tests, setTests] = useState({})           // { slug: { stage, target } }: Testing Space steps per Pokémon
+    const setTest = (slug, step) => setTests((all) => ({ ...all, [slug]: step }))
+    const [doubles, setDoubles] = useState({})       // { slug: true } = test spread moves as Doubles
+    const [field, setField] = useState({ weather: null, terrain: null })   // Testing Space weather and terrain
     const toggleCat = (c) => setMoveCats((all) => (all.includes(c) ? all.filter((x) => x !== c) : [...all, c]))
-    const toggleMove = (slug, idx) => setOpenMoves((all) => {
-        const key = `${slug}:${idx}`
-        const next = new Set(all)
-        if (next.has(key)) next.delete(key)
-        else next.add(key)
-        return next
-    })
+    const toggleMove = (slug, idx) => {
+        setOpenMoves((all) => ({ ...all, [slug]: all[slug] === idx ? null : idx }))
+        setTest(slug, { stage: "start" })   // a newly opened (or reopened) move starts its test over
+    }
 
     const natureOf = (slug) => natures[slug] || NEUTRAL_NATURE
     const buildOf = (slug) => builds[slug] || DEFAULT_BUILD
@@ -360,6 +419,17 @@ export default function PokemonModal({
     const natured = list.map((p) => naturedStats(p.base, natureOf(p.slug), level))
     const maxC = list.map((p) => championsMaxStats(p.base))
     const builtStats = list.map((p) => championsStats(p.base, buildOf(p.slug).sp, buildOf(p.slug).nature))
+    // A Pokémon as the damage calculator sees it: Champions build stats, chosen ability and held item
+    const battler = (p, c) => {
+        const build = buildOf(p.slug)
+        return {
+            slug: p.slug,
+            types: p.types,
+            stats: builtStats[c],
+            ability: dex.abilities[chosenAbility(p, dex, build)]?.slug,
+            item: chosenItem(p, dex, build)?.id,
+        }
+    }
     const bestRow = (rows) => STAT_LABELS.map((_, i) => bestOf(rows.map((r) => r[i])))
     const bestTotal = (rows) => bestOf(rows.map(sum))
 
@@ -475,12 +545,13 @@ export default function PokemonModal({
                                             highlight: bestRow(maxC).map((b, i) => b !== null && maxC[c][i] === b),
                                         }}
                                     />
-                                    <div style={{ fontSize: 12, color: muted, marginTop: 6, lineHeight: 1.4 }}>
-                                        Perfect IVs, no training. Champions max: Lv. 50, 32 Stat Points and a nature that boosts that stat.
-                                    </div>
                                 </div>
                             )
                         })}
+                    </Section>
+
+                    <Section title="Type matchups">
+                        {list.map((p) => <TypeMatchups key={p.slug} types={p.types} />)}
                     </Section>
 
                     <Section>
@@ -496,22 +567,43 @@ export default function PokemonModal({
                         ))}
                     </Section>
 
-                    <Section title="Abilities">
-                        {list.map((p) => (
-                            <div key={p.slug} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                                {p.abilities.map(([a, hidden]) => (
-                                    <div key={a}>
-                                        <span style={{ fontWeight: 700, fontSize: 14 }}>{dex.abilities[a]?.name}</span>
-                                        {hidden ? <span style={{ marginLeft: 6, fontSize: 11, padding: "1px 6px", borderRadius: 6, backgroundColor: ink, color: lime }}>Hidden</span> : null}
-                                        <div style={{ fontSize: 13, color: muted, lineHeight: 1.4 }}>{dex.abilities[a]?.effect || "No description yet."}</div>
+                    <Section title="Ability & item">
+                        {list.map((p) => {
+                            const build = buildOf(p.slug)
+                            const chosen = chosenAbility(p, dex, build)
+                            const setAbility = (a) => onBuild(p.slug, { ...build, ability: dex.abilities[a]?.slug })
+                            return (
+                                <div key={p.slug}>
+                                    <SectionLabel style={{ marginTop: 0 }}>Ability</SectionLabel>
+                                    <div role="radiogroup" aria-label={`${displayName(p)}'s ability`} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                                        {p.abilities.map(([a, hidden]) => (
+                                            <div key={a}>
+                                                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                                    <OstrichSelectionBox
+                                                        option={dex.abilities[a]?.name}
+                                                        selected={chosen === a}
+                                                        onSelect={() => setAbility(a)}
+                                                        style={{ alignItems: "center" }}
+                                                        markerAreaStyle={{ height: "auto" }}
+                                                        markerStyle={{ width: 18, height: 18, minWidth: 18, minHeight: 18, margin: 0, padding: 0, borderWidth: 1.5, borderColor: "#b9bfd3", backgroundColor: card }}
+                                                        selectedMarkerStyle={{ backgroundColor: ink, borderColor: ink }}
+                                                        labelStyle={{ fontFamily: font, fontSize: 14, fontWeight: 700, color: text, margin: 0, paddingLeft: 8 }}
+                                                    />
+                                                    {hidden ? <span style={{ fontSize: 11, padding: "1px 6px", borderRadius: 6, backgroundColor: ink, color: lime }}>Hidden</span> : null}
+                                                </div>
+                                                <div style={{ fontSize: 13, color: muted, lineHeight: 1.4, paddingLeft: 26 }}>{dex.abilities[a]?.effect || "No description yet."}</div>
+                                            </div>
+                                        ))}
                                     </div>
-                                ))}
-                            </div>
-                        ))}
-                    </Section>
-
-                    <Section title="Type matchups">
-                        {list.map((p) => <TypeMatchups key={p.slug} types={p.types} />)}
+                                    <SectionLabel>Held item</SectionLabel>
+                                    {p.isMega ? (
+                                        <div style={{ fontSize: 13, color: muted, lineHeight: 1.4 }}>Mega Evolutions can't hold an item.</div>
+                                    ) : (
+                                        <ItemPicker dex={dex} item={chosenItem(p, dex, build)} onChange={(item) => onBuild(p.slug, { ...build, item })} />
+                                    )}
+                                </div>
+                            )
+                        })}
                     </Section>
 
                     <Section
@@ -578,7 +670,7 @@ export default function PokemonModal({
                                         <MoveTable
                                             rows={rows}
                                             maxWidth={list.length === 1 ? 860 : undefined}
-                                            expanded={new Set([...openMoves].filter((k) => k.startsWith(`${p.slug}:`)).map((k) => Number(k.split(":")[1])))}
+                                            expandedIdx={openMoves[p.slug] ?? null}
                                             onToggle={(idx) => toggleMove(p.slug, idx)}
                                         />
                                     )}
@@ -587,7 +679,68 @@ export default function PokemonModal({
                         })}
                     </Section>
 
-                    <Section title="Evolution">
+                    {/* Testing Space: the expanded move is the one being tested.
+                        Test <move> -> Test on <other Pokémon> -> damage it does to that Pokémon */}
+                    <Section
+                        title="Testing Space"
+                        right={
+                            <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                <FieldPicker options={WEATHERS} none="No weather" value={field.weather} onChange={(weather) => setField((f) => ({ ...f, weather }))} />
+                                <FieldPicker options={TERRAINS} none="No terrain" value={field.terrain} onChange={(terrain) => setField((f) => ({ ...f, terrain }))} />
+                            </span>
+                        }
+                    >
+                        {list.map((p, c) => {
+                            const move = openMoves[p.slug] != null ? dex.moves[openMoves[p.slug]] : null
+                            const step = tests[p.slug] || { stage: "start" }
+                            const others = list.filter((o) => o.slug !== p.slug)
+                            let body
+                            if (!move) {
+                                body = <span style={{ fontSize: 13, color: muted }}>Select one of {displayName(p)}'s moves above to test it.</span>
+                            } else if (step.stage === "start") {
+                                body = (
+                                    <span style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+                                        <OstrichButton {...buttonProps("dark")} label={`Test ${move.name}`} onClick={() => setTest(p.slug, { stage: "targets" })} />
+                                        {move.spread && (
+                                            <OstrichSelectionBox
+                                                option="Doubles"
+                                                selected={!!doubles[p.slug]}
+                                                singleOption={false}
+                                                markerType="box"
+                                                onSelect={() => setDoubles((all) => ({ ...all, [p.slug]: !all[p.slug] }))}
+                                                style={{ alignItems: "center" }}
+                                                markerAreaStyle={{ height: "auto" }}
+                                                markerStyle={{ width: 20, height: 20, minWidth: 20, minHeight: 20, margin: 0, padding: 0, borderRadius: 5, borderWidth: 1.5, borderColor: "#b9bfd3", backgroundColor: card }}
+                                                selectedMarkerStyle={{ backgroundColor: ink, borderColor: ink }}
+                                                labelStyle={{ fontFamily: font, fontSize: 13, fontWeight: 600, color: text, margin: 0, paddingLeft: 8, whiteSpace: "nowrap" }}
+                                            />
+                                        )}
+                                    </span>
+                                )
+                            } else if (step.stage === "targets") {
+                                body = others.length ? (
+                                    <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                        {others.map((o) => (
+                                            <OstrichButton key={o.slug} {...buttonProps("dark")} label={`Test on ${displayName(o)}`} onClick={() => setTest(p.slug, { stage: "result", target: o.slug })} />
+                                        ))}
+                                    </span>
+                                ) : (
+                                    <span style={{ fontSize: 13, color: muted }}>Open another Pokémon to test {move.name} on.</span>
+                                )
+                            } else {
+                                const target = list.find((o) => o.slug === step.target)
+                                body = (
+                                    <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
+                                        {target && <TestResult move={move} attacker={battler(p, c)} target={target} defender={battler(target, list.indexOf(target))} doubles={!!doubles[p.slug]} weather={field.weather} />}
+                                        <OstrichButton {...buttonProps("light")} label="Back to testing" onClick={() => setTest(p.slug, { stage: "targets" })} />
+                                    </span>
+                                )
+                            }
+                            return <div key={p.slug} style={{ display: "flex", alignItems: "center", minHeight: 40 }}>{body}</div>
+                        })}
+                    </Section>
+
+                    <Section title="Evolution" spaceAbove={24}>
                         {list.map((p) => (
                             <div key={p.slug}>
                                 {p.evo.single || p.chain === null || p.chain === undefined ? (

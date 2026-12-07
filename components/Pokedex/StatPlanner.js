@@ -39,7 +39,7 @@ export function NaturePicker({ value, onChange, style }) {
 // Each stat has a points box and a slider. The slider can't go past either limit;
 // a typed value that doesn't fit resets that stat to 0 once you leave the box.
 //
-// build: { nature, sp: [6] }   onChange(nextBuild)   title: heading shown above the nature picker
+// build: { nature, sp: [6], ability?, item? }   onChange(nextBuild)   title: heading shown above the nature picker
 export default function StatPlanner({ base, build, onChange, title = "Pokémon Champions build" }) {
     const sp = build?.sp || EMPTY_SPREAD
     const nature = build?.nature || NEUTRAL_NATURE
@@ -64,7 +64,7 @@ export default function StatPlanner({ base, build, onChange, title = "Pokémon C
     const [drafts, setDrafts] = useState([null, null, null, null, null, null])
     const setDraft = (i, v) => setDrafts((d) => d.map((x, j) => (j === i ? v : x)))
 
-    const update = (next) => onChange({ nature, sp, ...next })
+    const update = (next) => onChange({ ...build, nature, sp, ...next })   // keeps the build's ability and item
     const setSP = (i, v) => update({ sp: setStatPoints(sp, i, v) })
 
     function typed(i, text) {
@@ -144,9 +144,6 @@ export default function StatPlanner({ base, build, onChange, title = "Pokémon C
                         </React.Fragment>
                     )
                 })}
-            </div>
-            <div style={{ fontSize: 12, color: muted, marginTop: 8, lineHeight: 1.4 }}>
-                Level 50, perfect IVs. Each point adds 1 to the stat before the nature applies. Max 32 in one stat; a number that doesn't fit resets to 0.
             </div>
         </div>
     )
