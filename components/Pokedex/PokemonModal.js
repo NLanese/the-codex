@@ -13,7 +13,7 @@ import {
     chosenAbility, chosenItem, MOVE_TAGS, moveTagList,
 } from "../../constants/projects/pokedex/dexData";
 import { defensiveMatchups, multiplierLabel } from "../../constants/projects/pokedex/typeChart";
-import { damageSummary, WEATHERS } from "../../constants/projects/pokedex/damageCalc";
+import { damageSummary, WEATHERS, COUNTED_MOVES, parseCount } from "../../constants/projects/pokedex/damageCalc";
 import {
     STAT_LABELS, NEUTRAL_NATURE, naturedStats, championsMaxStats, championsStats, getNature,
 } from "../../constants/projects/pokedex/statMath";
@@ -302,10 +302,47 @@ function FieldPicker({ options, none, value, onChange }) {
     )
 }
 
+// Number box for moves that depend on a count (Beat Up's hits, Last Respects' fainted allies,
+// Rage Fist's times hit). Valid numbers apply as you type; anything else resets to the minimum.
+function CountBox({ slug, value, onChange }) {
+    const rule = COUNTED_MOVES[slug]
+    const [draft, setDraft] = useState(null)
+    const typed = (text) => {
+        setDraft(text)
+        const n = parseCount(slug, text)
+        if (n !== null) onChange(n)
+    }
+    const finish = () => {
+        if (draft !== null && parseCount(slug, draft) === null) onChange(rule.min)
+        setDraft(null)
+    }
+    const input = { width: 46, height: 32, boxSizing: "border-box", textAlign: "center", fontFamily: font, fontSize: 14, fontWeight: 700, color: text, border: `1px solid ${line}`, borderRadius: 8, backgroundColor: card, margin: 0, padding: 0 }
+    return (
+        <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <FormText
+                fieldObj={{ id: `count-${slug}`, type: "text", required: false, inputProps: { inputMode: "numeric", "aria-label": rule.label } }}
+                currentValue={draft ?? String(value)}
+                onChange={(u) => typed(u.value)}
+                onBlur={finish}
+                onKeyDown={(e) => e.key === "Enter" && finish()}
+                style={{ boxShadow: "none", border: "none", padding: 0, paddingBottom: 0, margin: 0, width: 46, backgroundColor: "transparent" }}
+                titleRowStyle={{ display: "none" }}
+                bubbleAreaStyle={{ display: "none" }}
+                messagesStyle={{ display: "none" }}
+                contentStyle={{ margin: 0, padding: 0, width: "100%" }}
+                detailsStyle={{ margin: 0, padding: 0 }}
+                inputStyle={input}
+                focusedInputStyle={{ ...input, border: `1px solid ${ink}` }}
+            />
+            <span style={{ fontSize: 13, fontWeight: 600, color: text, whiteSpace: "nowrap" }}>{rule.label} <span style={{ color: muted, fontWeight: 500 }}>({rule.min}–{rule.max})</span></span>
+        </span>
+    )
+}
+
 // The Testing Space's answer: how much damage the move does to the other Pokémon (Champions builds, Lv. 50)
-function TestResult({ move, attacker, target, defender, doubles, weather }) {
+function TestResult({ move, attacker, target, defender, doubles, weather, count }) {
     const name = displayName(target)
-    const r = damageSummary(attacker, defender, move, { doubles, weather })
+    const r = damageSummary(attacker, defender, move, { doubles, weather, count })
     const say = (children) => <div style={{ fontSize: 14, lineHeight: 1.5 }}>{children}</div>
     if (!r) {
         return say(move.cat === "status"
@@ -313,7 +350,7 @@ function TestResult({ move, attacker, target, defender, doubles, weather }) {
             : <><b>{move.name}</b> has variable power.</>)
     }
     // A type-changing ability (Pixilate, Liquid Voice...) shows the move's new type
-    const moveLabel = <><b>{move.name}</b>{r.type !== move.type ? ` (${capitalize(r.type)})` : ""}</>
+    const moveLabel = <><b>{move.name}</b>{r.type !== move.type ? ` (${capitalize(r.type)})` : ""}{r.hits > 1 ? ` (${r.hits} hits)` : ""}</>
     if (r.effectiveness === 0) return say(<>{name} is immune to {moveLabel}.</>)
     const range = (a, b, unit = "") => (a === b ? `${a}${unit}` : `${a}–${b}${unit}`)
     return say(<>{moveLabel} on {name}{r.spreadHit ? " in Doubles" : ""}: <b>{range(r.min, r.max)} damage</b> ({range(r.minPct, r.maxPct, "%")} of its {r.hp} HP)</>)
@@ -405,6 +442,7 @@ export default function PokemonModal({
     const setTest = (slug, step) => setTests((all) => ({ ...all, [slug]: step }))
     const [doubles, setDoubles] = useState({})       // { slug: true } = test spread moves as Doubles
     const [field, setField] = useState({ weather: null, terrain: null })   // Testing Space weather and terrain
+    const [counts, setCounts] = useState({})         // { "pokemon:move": number } for Beat Up, Last Respects and Rage Fist
     const toggleCat = (c) => setMoveCats((all) => (all.includes(c) ? all.filter((x) => x !== c) : [...all, c]))
     const toggleMove = (slug, idx) => {
         setOpenMoves((all) => ({ ...all, [slug]: all[slug] === idx ? null : idx }))
@@ -425,6 +463,7 @@ export default function PokemonModal({
         return {
             slug: p.slug,
             types: p.types,
+            base: p.base,
             stats: builtStats[c],
             ability: dex.abilities[chosenAbility(p, dex, build)]?.slug,
             item: chosenItem(p, dex, build)?.id,
@@ -701,6 +740,13 @@ export default function PokemonModal({
                                 body = (
                                     <span style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
                                         <OstrichButton {...buttonProps("dark")} label={`Test ${move.name}`} onClick={() => setTest(p.slug, { stage: "targets" })} />
+                                        {COUNTED_MOVES[move.slug] && (
+                                            <CountBox
+                                                slug={move.slug}
+                                                value={counts[`${p.slug}:${move.slug}`] ?? COUNTED_MOVES[move.slug].min}
+                                                onChange={(n) => setCounts((all) => ({ ...all, [`${p.slug}:${move.slug}`]: n }))}
+                                            />
+                                        )}
                                         {move.spread && (
                                             <OstrichSelectionBox
                                                 option="Doubles"
@@ -731,7 +777,7 @@ export default function PokemonModal({
                                 const target = list.find((o) => o.slug === step.target)
                                 body = (
                                     <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
-                                        {target && <TestResult move={move} attacker={battler(p, c)} target={target} defender={battler(target, list.indexOf(target))} doubles={!!doubles[p.slug]} weather={field.weather} />}
+                                        {target && <TestResult move={move} attacker={battler(p, c)} target={target} defender={battler(target, list.indexOf(target))} doubles={!!doubles[p.slug]} weather={field.weather} count={counts[`${p.slug}:${move.slug}`]} />}
                                         <OstrichButton {...buttonProps("light")} label="Back to testing" onClick={() => setTest(p.slug, { stage: "targets" })} />
                                     </span>
                                 )

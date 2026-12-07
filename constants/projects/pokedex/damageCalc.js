@@ -189,6 +189,42 @@ function weatherDamage(weather, m) {
 }
 
 ////////////////////////////
+// Counted moves          //
+////////////////////////////
+
+// Moves whose power depends on a count the player enters in the Testing Space
+//   beat-up: one hit per healthy party member, each 5 + (that ally's base Attack ÷ 10) power.
+//            The Pokédex doesn't know the teammates, so every hit uses the user's own base Attack.
+//   last-respects: 50 + 50 per fainted ally.   rage-fist: 50 + 50 per time it was hit (350 max)
+export const COUNTED_MOVES = {
+    "beat-up": { label: "Hits", min: 1, max: 6 },
+    "last-respects": { label: "Fainted allies", min: 0, max: 5 },
+    "rage-fist": { label: "Times hit", min: 0, max: 6 },
+}
+
+// A typed count -> a valid number, or null if it isn't one (the box then resets to the minimum)
+export function parseCount(slug, typed) {
+    const rule = COUNTED_MOVES[slug]
+    const t = String(typed ?? "").trim()
+    if (!rule || !/^\d+$/.test(t)) return null
+    const n = Number(t)
+    return n >= rule.min && n <= rule.max ? n : null
+}
+
+// The move's power (and number of hits) for a count
+function countedMove(move, count, attacker) {
+    const rule = COUNTED_MOVES[move.slug]
+    if (!rule) return { move, hits: 1 }
+    const n = Math.min(rule.max, Math.max(rule.min, count ?? rule.min))
+    switch (move.slug) {
+        case "beat-up": return { move: { ...move, power: 5 + tr((attacker.base?.[1] ?? 0) / 10) }, hits: n }
+        case "last-respects": return { move: { ...move, power: 50 + 50 * n }, hits: 1 }
+        case "rage-fist": return { move: { ...move, power: Math.min(350, 50 + 50 * n) }, hits: 1 }
+        default: return { move, hits: 1 }
+    }
+}
+
+////////////////////////////
 // The calculation        //
 ////////////////////////////
 
@@ -197,8 +233,13 @@ function weatherDamage(weather, m) {
 //   move: { slug, type, cat: "physical" | "special", power, tags?: [...], spread?: true }
 //   options: doubles: a spread move hitting more than one target (0.75×)
 //            weather: "sun" | "rain" | "sand" | "snow" | null      level: 50 in Champions
-export function damageRolls(attacker, defender, move, { doubles = false, weather = null, level = LEVEL } = {}) {
-    if (!move || move.cat === "status" || !move.power) return null
+//            count: for Beat Up, Last Respects and Rage Fist (see COUNTED_MOVES)
+//   attacker.base (base stats) is needed for Beat Up
+export function damageRolls(attacker, defender, move, { doubles = false, weather = null, count = null, level = LEVEL } = {}) {
+    if (!move) return null
+    const counted = countedMove(move, count, attacker)
+    move = counted.move
+    if (move.cat === "status" || !move.power) return null
     const physical = move.cat === "physical"
     const atkAbility = id(attacker.ability)
     const defAbility = id(defender.ability)
@@ -268,7 +309,9 @@ export function damageRolls(attacker, defender, move, { doubles = false, weather
         if (finalMods.length) d = applyMod(d, finalMod)
         rolls.push(Math.max(1, d))
     }
-    return { rolls, effectiveness, stab, type: m.type, spreadHit }
+    // Multi-hit moves (Beat Up): every hit rolls the same here, so the totals multiply
+    const hits = counted.hits
+    return { rolls: hits > 1 ? rolls.map((d) => d * hits) : rolls, effectiveness, stab, type: m.type, spreadHit, hits, power: move.power }
 }
 
 // Summary for display: damage range and % of the defender's HP
