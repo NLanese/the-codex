@@ -134,6 +134,11 @@ export const HeaderBar = ({
                     onClick: (() => setActiveTabBar("Pokédex"))
                 },
                 {
+                    // Placeholder: does nothing yet
+                    title: "Team Collector",
+                    clickable: false
+                },
+                {
                     title: "Back to Projects",
                     onClick: (() => {
                         setActiveTabBar("Ongoing Projects")
@@ -175,6 +180,9 @@ export const HeaderBar = ({
         else{
             return(
                 <OstrichTabBar 
+                // A new bar for each set of tabs, kept in step with the active tab (pages set it on load)
+                key={tabs.map((t) => t.title).join("|")}
+                value={activeTabBar || undefined}
                 startingTabByTitle={activeTabBar}
                 startedActive={true}
                 tabs={tabs}

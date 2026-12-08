@@ -1,8 +1,8 @@
 // Damage calculation, following Pokémon Showdown's (Gen 9) formula at level 50.
 //
 // Covers: the base formula, the random roll (85-100%), STAB, type effectiveness, and the
-// abilities and held items below that change damage, Doubles spread damage and weather.
-// Not yet: critical hits, terrain, screens, stat boosts or burns.
+// abilities and held items below that change damage, Doubles spread damage, weather and stat
+// stages (with Unaware). Not yet: critical hits, terrain, screens or burns.
 
 import { defensiveMatchups } from "./typeChart"
 
@@ -189,6 +189,16 @@ function weatherDamage(weather, m) {
 }
 
 ////////////////////////////
+// Stat stages            //
+////////////////////////////
+
+// A stat at a stage from -6 to +6: +1 = 1.5×, +2 = 2×, ... -1 = 2/3, -2 = 1/2, ...
+export function stageStat(stat, stage = 0) {
+    const n = Math.max(-6, Math.min(6, stage || 0))
+    return n >= 0 ? tr((stat * (2 + n)) / 2) : tr((stat * 2) / (2 - n))
+}
+
+////////////////////////////
 // Counted moves          //
 ////////////////////////////
 
@@ -235,6 +245,7 @@ function countedMove(move, count, attacker) {
 //            weather: "sun" | "rain" | "sand" | "snow" | null      level: 50 in Champions
 //            count: for Beat Up, Last Respects and Rage Fist (see COUNTED_MOVES)
 //   attacker.base (base stats) is needed for Beat Up
+//   attacker / defender .boosts: { atk, def, spa, spd, spe } stat stages from -6 to +6
 export function damageRolls(attacker, defender, move, { doubles = false, weather = null, count = null, level = LEVEL } = {}) {
     if (!move) return null
     const counted = countedMove(move, count, attacker)
@@ -277,9 +288,12 @@ export function damageRolls(attacker, defender, move, { doubles = false, weather
     const solarPower = atkAbility === "solarpower" && weather === "sun" && !physical
     const atkMods = keep([abilityAttack(atkAbility, m, physical), itemAttack(atkItem, physical, attacker), abilityAttackTaken(defAbility, m), solarPower ? 6144 : null])
     const defMods = keep([abilityDefense(defAbility, physical), itemDefense(defItem, physical)])
-    const atk = applyMod(attacker.stats[physical ? 1 : 3], chain(atkMods))
+    // Stat stages first (Unaware ignores the other Pokémon's), then the modifiers
+    const atkStage = defAbility === "unaware" ? 0 : attacker.boosts?.[physical ? "atk" : "spa"] || 0
+    const defStage = atkAbility === "unaware" ? 0 : defender.boosts?.[physical ? "def" : "spd"] || 0
+    const atk = applyMod(stageStat(attacker.stats[physical ? 1 : 3], atkStage), chain(atkMods))
     // Sandstorm: Rock types get 1.5× Sp. Def. Snow: Ice types get 1.5× Defense.
-    let defStat = defender.stats[physical ? 2 : 4]
+    let defStat = stageStat(defender.stats[physical ? 2 : 4], defStage)
     if ((weather === "sand" && !physical && defender.types.includes("rock")) || (weather === "snow" && physical && defender.types.includes("ice"))) {
         defStat = modify(defStat, 1.5)
     }

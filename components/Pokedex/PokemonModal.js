@@ -52,7 +52,9 @@ function columnCell(i, count) {
 
 // (no title: just the divider, for sections that title themselves)
 // spaceAbove: extra room above the section's divider
-function Section({ title, right, children, spaceAbove = 0 }) {
+// columns: how many Pokémon columns, when the section has more than one row of cells
+function Section({ title, right, children, spaceAbove = 0, columns }) {
+    const cols = columns || React.Children.count(children)
     return (
         <>
             <div style={{
@@ -62,7 +64,7 @@ function Section({ title, right, children, spaceAbove = 0 }) {
                 {title && <SectionHeading>{title}</SectionHeading>}
                 {right}
             </div>
-            {React.Children.map(children, (c, i) => <div style={columnCell(i, React.Children.count(children))}>{c}</div>)}
+            {React.Children.map(children, (c, i) => <div style={columnCell(i % cols, cols)}>{c}</div>)}
         </>
     )
 }
@@ -302,6 +304,95 @@ function FieldPicker({ options, none, value, onChange }) {
     )
 }
 
+// Learned moves, under each Pokémon's move list: select one to test it, × to unlearn it
+const MOVESET_SIZE = 4
+
+function Moveset({ moves, indexes, selected, onSelect, onRemove, maxWidth }) {
+    return (
+        <div style={{ maxWidth, marginTop: 10 }}>
+            <SectionLabel style={{ marginTop: 0 }}>Moveset ({moves.length}/{MOVESET_SIZE})</SectionLabel>
+            <div role="radiogroup" aria-label="Learned moves" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 6 }}>
+                {moves.map((m, i) => {
+                    const idx = indexes[i]
+                    const on = selected === idx
+                    return (
+                        <div
+                            key={idx}
+                            style={{ display: "flex", alignItems: "flex-start", gap: 8, padding: "6px 8px", borderRadius: 8, border: `1px solid ${on ? ink : line}`, backgroundColor: card }}
+                        >
+                            {/* Line 1: the move's name. Line 2: its type and category. */}
+                            <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
+                                <OstrichSelectionBox
+                                    option={m.name}
+                                    selected={on}
+                                    onSelect={() => onSelect(idx)}
+                                    style={{ alignItems: "center", minWidth: 0 }}
+                                    markerAreaStyle={{ height: "auto" }}
+                                    markerStyle={{ width: 16, height: 16, minWidth: 16, minHeight: 16, margin: 0, padding: 0, borderWidth: 1.5, borderColor: "#b9bfd3", backgroundColor: card }}
+                                    selectedMarkerStyle={{ backgroundColor: ink, borderColor: ink }}
+                                    labelStyle={{ fontFamily: font, fontSize: 13, fontWeight: 700, color: text, margin: 0, paddingLeft: 8, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+                                />
+                                <span style={{ display: "flex", gap: 6, paddingLeft: 24 }}>
+                                    {m.type && <TypeBadge type={m.type} small />}
+                                    <CategoryBadge cat={m.cat} />
+                                </span>
+                            </div>
+                            <OstrichButton
+                                {...buttonProps("ghost", { padding: "0 6px", fontSize: 15 })}
+                                label="×"
+                                aria-label={`Unlearn ${m.name}`}
+                                onClick={() => onRemove(idx)}
+                            />
+                        </div>
+                    )
+                })}
+            </div>
+        </div>
+    )
+}
+
+// Stat stages for the Testing Space: an up and down arrow, 6 dots and the total for each stat.
+// Raised stages turn dots green, lowered ones red.
+const STAGE_STATS = [["atk", "Atk"], ["def", "Def"], ["spa", "SpAtk"], ["spd", "SpDef"], ["spe", "Spd"]]
+
+function StatStages({ stages, onChange }) {
+    const set = (key, n) => onChange({ ...stages, [key]: Math.max(-6, Math.min(6, n)) })
+    // Small square buttons with the arrow centered
+    const arrow = { width: 20, height: 20, minWidth: 20, padding: 0, borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, boxSizing: "border-box" }
+    const arrowProps = (dir, label, n) => {
+        const props = buttonProps("light", arrow)
+        return { ...props, labelStyle: { ...props.labelStyle, lineHeight: 1, margin: 0, padding: 0, textAlign: "center" }, label: dir === "up" ? "▲" : "▼", "aria-label": `${dir === "up" ? "Raise" : "Lower"} ${label}`, disabled: dir === "up" ? n >= 6 : n <= -6 }
+    }
+    return (
+        <div style={{ display: "grid", gridTemplateColumns: "auto auto auto auto 1fr", alignItems: "center", columnGap: 8, rowGap: 6, marginTop: 14, justifyContent: "start" }}>
+            {STAGE_STATS.map(([key, label]) => {
+                const n = stages[key] || 0
+                return (
+                    <React.Fragment key={key}>
+                        <OstrichButton {...arrowProps("down", label, n)} onClick={() => set(key, n - 1)} />
+                        <span style={{ fontSize: 13, fontWeight: 700, color: text, minWidth: 44, textAlign: "center" }}>{label}</span>
+                        <OstrichButton {...arrowProps("up", label, n)} onClick={() => set(key, n + 1)} />
+                        <span style={{ display: "flex", gap: 5 }} aria-hidden="true">
+                            {[1, 2, 3, 4, 5, 6].map((i) => (
+                                <span
+                                    key={i}
+                                    style={{
+                                        width: 12, height: 12, borderRadius: "50%",
+                                        backgroundColor: n >= i ? "#1f9d5c" : -n >= i ? "#d1293d" : ink,
+                                    }}
+                                />
+                            ))}
+                        </span>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: n > 0 ? "#1f9d5c" : n < 0 ? "#d1293d" : muted, minWidth: 24 }} aria-label={`${label} stage`}>
+                            {n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0"}
+                        </span>
+                    </React.Fragment>
+                )
+            })}
+        </div>
+    )
+}
+
 // Number box for moves that depend on a count (Beat Up's hits, Last Respects' fainted allies,
 // Rage Fist's times hit). Valid numbers apply as you type; anything else resets to the minimum.
 function CountBox({ slug, value, onChange }) {
@@ -356,7 +447,8 @@ function TestResult({ move, attacker, target, defender, doubles, weather, count 
     return say(<>{moveLabel} on {name}{r.spreadHit ? " in Doubles" : ""}: <b>{range(r.min, r.max)} damage</b> ({range(r.minPct, r.maxPct, "%")} of its {r.hp} HP)</>)
 }
 
-function MoveTable({ rows, expandedIdx, onToggle, maxWidth }) {
+// learned: Set of move indexes already learned. canLearn: fewer than 4 learned. onLearn(idx)
+function MoveTable({ rows, expandedIdx, onToggle, maxWidth, learned, canLearn, onLearn }) {
     if (!rows.length) return <div style={{ fontSize: 13, color: muted, padding: "8px 0" }}>No moves match.</div>
     const cell = { padding: "5px 8px" }
     return (
@@ -412,6 +504,14 @@ function MoveTable({ rows, expandedIdx, onToggle, maxWidth }) {
                                                 <span style={{ color: muted, fontWeight: 700 }}>Learned by</span>
                                                 <span>{learnText(m) || "—"}</span>
                                             </div>
+                                            <div style={{ marginTop: 8 }}>
+                                                <OstrichButton
+                                                    {...buttonProps("dark", { padding: "5px 14px", fontSize: 13 })}
+                                                    label={learned.has(m.idx) ? "Learned" : "Learn"}
+                                                    disabled={learned.has(m.idx) || !canLearn}
+                                                    onClick={() => onLearn(m.idx)}
+                                                />
+                                            </div>
                                         </td>
                                     </tr>
                                 )}
@@ -442,11 +542,32 @@ export default function PokemonModal({
     const setTest = (slug, step) => setTests((all) => ({ ...all, [slug]: step }))
     const [doubles, setDoubles] = useState({})       // { slug: true } = test spread moves as Doubles
     const [field, setField] = useState({ weather: null, terrain: null })   // Testing Space weather and terrain
+    const [boosts, setBoosts] = useState({})         // { slug: { atk, def, spa, spd, spe } } stat stages, -6 to +6
     const [counts, setCounts] = useState({})         // { "pokemon:move": number } for Beat Up, Last Respects and Rage Fist
     const toggleCat = (c) => setMoveCats((all) => (all.includes(c) ? all.filter((x) => x !== c) : [...all, c]))
+    // Learned moves (up to 4) are saved with the build as move slugs; the selected one is tested
+    const moveIndexBySlug = useMemo(() => new Map(dex.moves.map((m, i) => [m.slug, i])), [dex])
+    const movesetOf = (p) => (buildOf(p.slug).moves || []).map((slug) => moveIndexBySlug.get(slug)).filter((i) => i !== undefined)
+    const [selectedMoves, setSelectedMoves] = useState({})   // { slug: move index }
+    const setMoveset = (p, indexes) => onBuild(p.slug, { ...buildOf(p.slug), moves: indexes.map((i) => dex.moves[i].slug) })
+    const learnMove = (p, idx) => {
+        const set = movesetOf(p)
+        if (set.length < MOVESET_SIZE && !set.includes(idx)) setMoveset(p, [...set, idx])
+    }
+    const unlearnMove = (p, idx) => {
+        setMoveset(p, movesetOf(p).filter((i) => i !== idx))
+        if (selectedMoves[p.slug] === idx) {
+            setSelectedMoves((all) => ({ ...all, [p.slug]: null }))
+            setTest(p.slug, { stage: "start" })
+        }
+    }
+    const selectMove = (p, idx) => {
+        setSelectedMoves((all) => ({ ...all, [p.slug]: idx }))
+        setTest(p.slug, { stage: "start" })   // a newly selected move starts its test over
+    }
+
     const toggleMove = (slug, idx) => {
         setOpenMoves((all) => ({ ...all, [slug]: all[slug] === idx ? null : idx }))
-        setTest(slug, { stage: "start" })   // a newly opened (or reopened) move starts its test over
     }
 
     const natureOf = (slug) => natures[slug] || NEUTRAL_NATURE
@@ -464,6 +585,7 @@ export default function PokemonModal({
             slug: p.slug,
             types: p.types,
             base: p.base,
+            boosts: boosts[p.slug],
             stats: builtStats[c],
             ability: dex.abilities[chosenAbility(p, dex, build)]?.slug,
             item: chosenItem(p, dex, build)?.id,
@@ -706,12 +828,25 @@ export default function PokemonModal({
                                                 : "Champions move lists aren't in the data yet. Re-run node scripts/pokedex/syncPokedex.mjs to add them."}
                                         </div>
                                     ) : (
-                                        <MoveTable
-                                            rows={rows}
-                                            maxWidth={list.length === 1 ? 860 : undefined}
-                                            expandedIdx={openMoves[p.slug] ?? null}
-                                            onToggle={(idx) => toggleMove(p.slug, idx)}
-                                        />
+                                        <>
+                                            <MoveTable
+                                                rows={rows}
+                                                maxWidth={list.length === 1 ? 860 : undefined}
+                                                expandedIdx={openMoves[p.slug] ?? null}
+                                                onToggle={(idx) => toggleMove(p.slug, idx)}
+                                                learned={new Set(movesetOf(p))}
+                                                canLearn={movesetOf(p).length < MOVESET_SIZE}
+                                                onLearn={(idx) => learnMove(p, idx)}
+                                            />
+                                            <Moveset
+                                                moves={movesetOf(p).map((i) => dex.moves[i])}
+                                                indexes={movesetOf(p)}
+                                                selected={selectedMoves[p.slug] ?? null}
+                                                onSelect={(idx) => selectMove(p, idx)}
+                                                onRemove={(idx) => unlearnMove(p, idx)}
+                                                maxWidth={list.length === 1 ? 860 : undefined}
+                                            />
+                                        </>
                                     )}
                                 </div>
                             )
@@ -722,6 +857,7 @@ export default function PokemonModal({
                         Test <move> -> Test on <other Pokémon> -> damage it does to that Pokémon */}
                     <Section
                         title="Testing Space"
+                        columns={list.length}
                         right={
                             <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                                 <FieldPicker options={WEATHERS} none="No weather" value={field.weather} onChange={(weather) => setField((f) => ({ ...f, weather }))} />
@@ -730,12 +866,12 @@ export default function PokemonModal({
                         }
                     >
                         {list.map((p, c) => {
-                            const move = openMoves[p.slug] != null ? dex.moves[openMoves[p.slug]] : null
+                            const move = selectedMoves[p.slug] != null && movesetOf(p).includes(selectedMoves[p.slug]) ? dex.moves[selectedMoves[p.slug]] : null
                             const step = tests[p.slug] || { stage: "start" }
                             const others = list.filter((o) => o.slug !== p.slug)
                             let body
                             if (!move) {
-                                body = <span style={{ fontSize: 13, color: muted }}>Select one of {displayName(p)}'s moves above to test it.</span>
+                                body = <span style={{ fontSize: 13, color: muted }}>Select one of {displayName(p)}'s learned moves to test it.</span>
                             } else if (step.stage === "start") {
                                 body = (
                                     <span style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
@@ -784,6 +920,13 @@ export default function PokemonModal({
                             }
                             return <div key={p.slug} style={{ display: "flex", alignItems: "center", minHeight: 40 }}>{body}</div>
                         })}
+                        {list.map((p) => (
+                            <StatStages
+                                key={`${p.slug}-stages`}
+                                stages={boosts[p.slug] || {}}
+                                onChange={(stages) => setBoosts((all) => ({ ...all, [p.slug]: stages }))}
+                            />
+                        ))}
                     </Section>
 
                     <Section title="Evolution" spaceAbove={24}>
