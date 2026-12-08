@@ -456,13 +456,13 @@ export default function ArapahoeYoungRepublicans() {
                     {view === CALENDAR && renderCalendar()}
                     {view === GALLERY_TAB && renderGallery()}
                     {view === SOCIALS_TAB && renderSocials()}
-                    <div style={{ display: "flex", justifyContent: "center", marginTop: 10 }}>
+                    {/* <div style={{ display: "flex", justifyContent: "center", marginTop: 10 }}>
                         <OstrichButton
                             {...buttonProps("ghost", { fontSize: 13 })}
                             label="← Back to all projects"
                             onClick={() => router.push("/showcases/projects/menu")}
                         />
-                    </div>
+                    </div> */}
                 </div>
                 {renderLightbox()}
             </div>
