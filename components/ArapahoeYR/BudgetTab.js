@@ -16,6 +16,9 @@ import { flagBlue, flagBlueDeep, flagRed, flagGold, white, text, muted, line, wa
 
 const VIEWS = { "Colorado": STATE_VIEW, "Arapahoe County": COUNTY_VIEW }
 
+// Colour of each tab while it's selected (Ostrich per-tab `activeStyle`)
+const TAB_ACTIVE_COLORS = { "Colorado": flagRed, "Arapahoe County": flagBlue }
+
 const INCOME_COLOR = flagBlue
 const SPENDING_COLOR = flagRed
 
@@ -224,11 +227,15 @@ export default function BudgetTab({ isMobile }) {
                 noShadow
                 value={which}
                 startingTabByTitle="Colorado"
-                tabs={Object.keys(VIEWS).map((title) => ({ title, onClick: () => setWhich(title) }))}
+                tabs={Object.keys(VIEWS).map((title) => ({
+                    title,
+                    onClick: () => setWhich(title),
+                    activeStyle: { backgroundColor: TAB_ACTIVE_COLORS[title] },
+                }))}
                 style={{ borderRadius: 12, overflow: "hidden", borderTop: `1px solid ${line}`, borderRight: `1px solid ${line}`, borderBottom: `1px solid ${line}`, borderLeft: `1px solid ${line}`, backgroundColor: white, margin: 0 }}
                 tabStyle={{ backgroundColor: white, borderTop: "none", borderLeft: "none", borderRight: "none", borderBottom: "4px solid transparent", height: 46, padding: "0 12px", display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}
                 hoverTabStyle={{ backgroundColor: "#e4e9f4" }}
-                activeTabStyle={{ backgroundColor: flagBlue, borderBottom: `4px solid ${flagGold}` }}
+                activeTabStyle={{ borderBottom: `4px solid ${flagGold}` }}
                 labelStyle={{ fontFamily: font, fontSize: 15, fontWeight: 700, color: text, margin: 0, whiteSpace: "nowrap" }}
                 activeLabelStyle={{ color: white }}
             />

@@ -202,6 +202,9 @@ export const HeaderBar = ({
         : { background: '#11013b', accent: 'lime', border: 'white' }
     const barBg = barColors.background
     const barAccent = barColors.accent
+    // The selected tab: its own background and text colour if the bar has them (the AYR Hub's is flag red)
+    const activeBg = barColors.activeBg || barBg
+    const activeText = barColors.activeText || barAccent
 
     function MAIN(){
         if (loading){
@@ -230,7 +233,7 @@ export const HeaderBar = ({
                     color: 'white', alignItems: 'center', 
                 }}
                 activeTitleStyle={
-                    {color: barAccent,  fontWeight: 700, fontSize: 18,}
+                    {color: activeText,  fontWeight: 700, fontSize: 18,}
                 }
                 hoverTitleStyle={
                     {color: barAccent,  fontWeight: 600, fontSize: 18,}
@@ -250,8 +253,8 @@ export const HeaderBar = ({
                     color: barAccent
                 }}
                 activeTabStyle={{
-                    borderLeft: `3px solid ${barAccent}`, borderRight: `3px solid ${barAccent}`,
-                    color: barAccent, backgroundColor: barBg
+                    borderLeft: `3px solid ${barColors.activeBg ? barColors.border : barAccent}`, borderRight: `3px solid ${barColors.activeBg ? barColors.border : barAccent}`,
+                    color: activeText, backgroundColor: activeBg
                 }}
 
                 drawerStyle={

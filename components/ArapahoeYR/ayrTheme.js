@@ -17,7 +17,8 @@ export const wash = "#f3f5fa"
 export const font = "Gilroy, 'Segoe UI', system-ui, sans-serif"
 
 // Header tab bar colours while on the hub (see components/global/headerBar.js)
-export const AYR_TAB_COLORS = { background: flagBlue, accent: flagGold, border: white }
+// activeBg / activeText: the selected tab is flag red with white text
+export const AYR_TAB_COLORS = { background: flagBlue, accent: flagGold, border: white, activeBg: flagRed, activeText: white }
 
 // One theme for every Ostrich component on the hub (wrap the page in <OstrichTheme theme={AYR_THEME}>)
 export const AYR_THEME = {
