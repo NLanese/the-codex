@@ -44,6 +44,9 @@ function abilityMoveType(ability, move) {
     return { type: move.type, boosted: false }
 }
 
+// A move's type once the user's ability is applied: moveTypeWith("liquid-voice", hyperVoice) -> "water"
+export const moveTypeWith = (abilitySlug, move) => abilityMoveType(id(abilitySlug), move).type
+
 // Defender abilities that make it immune to a move
 const IMMUNITIES = {
     levitate: (m) => m.type === "ground",

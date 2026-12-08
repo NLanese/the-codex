@@ -30,7 +30,7 @@ const num = (v) => (v === "" || v === null || v === undefined ? null : v)
 
 // Which filters each section owns (used for the counts on the section tabs)
 const SECTIONS = [
-    { id: "basics", title: "Basics", count: (f) => [f.types.length, f.gens.length, num(f.dexMin) ?? num(f.dexMax), f.forms !== "main", f.special !== "all"].filter(Boolean).length },
+    { id: "basics", title: "Basics", count: (f) => [f.types.length, f.gens.length, num(f.dexMin) ?? num(f.dexMax), f.forms !== DEFAULT_FILTERS.forms, f.special !== "all"].filter(Boolean).length },
     { id: "stats", title: "Stats", count: (f) => [...f.statMin, ...f.statMax, f.totalMin, f.totalMax].filter((v) => num(v) !== null).length },
     { id: "evolution", title: "Evolution", count: (f) => (f.evo !== "any") + !!f.line.trim() },
     { id: "abilities", title: "Abilities", count: (f) => f.abilities.length },

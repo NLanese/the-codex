@@ -91,10 +91,15 @@ function applyChampionsRoster(versions, pokemon) {
     return { pokemon: updated, championsIndex: idx }
 }
 
+// Forms the Pokédex ignores: Gigantamax ("charizard-gmax") and Terastal ("terapagos-terastal", "-stellar")
+const IGNORED_FORM = /-(gmax|terastal|stellar)$/
+
 // Adds the fields the page filters and sorts on (totals, evolution stage, lookup sets)
 export function prepareDex(raw) {
     const versions = raw.versions.map((v, i) => ({ ...v, index: i }))
-    const { pokemon: rosterPokemon, championsIndex } = applyChampionsRoster(versions, raw.pokemon)
+    // Gigantamax and Terastal forms are left out of the Pokédex entirely
+    const kept = raw.pokemon.filter((p) => !IGNORED_FORM.test(p.slug))
+    const { pokemon: rosterPokemon, championsIndex } = applyChampionsRoster(versions, kept)
     const pokemon = rosterPokemon.map((p) => {
         const chain = p.chain !== null && p.chain !== undefined ? raw.chains[p.chain] : null
         const hit = chain ? findInChain(chain, p.dex) : null
@@ -204,7 +209,7 @@ export const DEFAULT_FILTERS = {
     statMax: [null, null, null, null, null, null],
     totalMin: null,
     totalMax: null,
-    forms: "main",          // main | all | alt   (Megas are controlled separately by `megas`)
+    forms: "all",           // main | all | alt   (Megas are controlled separately by `megas`)
     megas: false,           // show Mega Evolutions (toolbar toggle)
     onlyMegas: false,       // ...and nothing else (toolbar toggle, only offered while megas is on)
     championsOnly: false,   // only Pokémon on the Champions roster (toolbar toggle)
@@ -229,7 +234,7 @@ export function countActiveFilters(f) {
     if (f.moves.length) n++
     if (f.statMin.some((v) => num(v) !== null) || f.statMax.some((v) => num(v) !== null)) n++
     if (num(f.totalMin) !== null || num(f.totalMax) !== null) n++
-    if (f.forms !== "main") n++
+    if (f.forms !== DEFAULT_FILTERS.forms) n++
     if (f.special !== "all") n++
     if (num(f.minGames) !== null || num(f.minMoves) !== null) n++
     return n
@@ -455,3 +460,14 @@ export const MOVE_TAGS = {
     defrost: { label: "Thaws user", note: "Thaws the user out if it's frozen" },
 }
 export const moveTagList = (m) => Object.keys(MOVE_TAGS).filter((t) => m.tags?.includes(t))
+
+//////////////////////////////
+// Forms                    //
+//////////////////////////////
+
+// Every form of a Pokémon's species (base, Megas, regional and alternate forms), default form first
+export function formsOf(dex, p) {
+    return dex.pokemon
+        .filter((x) => x.dex === p.dex)
+        .sort((a, b) => (b.def || 0) - (a.def || 0) || a.id - b.id)
+}

@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import ReactModal from "react-modal";
 import { OstrichButton, OstrichTabBar, FormText, OstrichSelectionBox, OstrichDropDown } from "@ostrich_development/ostrich-components";
 
 import StatPlanner, { NaturePicker } from "./StatPlanner";
 import ItemPicker from "./ItemPicker";
+import FormSwitcher from "./FormSwitcher";
 import {
     buttonProps, tabBarProps, Types, TypeBadge, StatBar, SectionHeading, SectionLabel,
     ink, lime, limeDeep, muted, text, line, wash, card, boost, cut, font, STAT_COLORS,
@@ -23,7 +24,7 @@ export const MAX_OPEN = 3
 export const DEFAULT_BUILD = { nature: NEUTRAL_NATURE, sp: [0, 0, 0, 0, 0, 0], ability: null, item: null }
 
 // Order moves are grouped by in the Moves section (types not listed go last, alphabetically)
-const MOVE_TYPE_ORDER = [
+export const MOVE_TYPE_ORDER = [
     "normal", "grass", "water", "fire", "electric", "flying", "rock", "ground", "ice",
     "bug", "poison", "fighting", "psychic", "dark", "steel", "dragon", "fairy", "ghost",
 ]
@@ -530,42 +531,60 @@ function MoveTable({ rows, expandedIdx, onToggle, maxWidth, learned, canLearn, o
 ////////////////////
 
 export default function PokemonModal({
-    isOpen, onClose, dex, slugs, onRemove, onClear, blocked, onDismissBlocked, builds, onBuild, onOpen, isMobile,
-    teams = [], onTeams = () => {},
+    isOpen, onClose, dex, entries, onRemove, onClear, blocked, onDismissBlocked, builds, onBuild, onOpen, isMobile,
+    teams = [], onTeams = () => {}, onSwitchForm = () => {},
 }) {
-    const list = slugs.map((s) => dex.bySlug.get(s)).filter(Boolean)
+    // One column per entry: the Pokémon, plus `key` (the column) and `teamName` for team members
+    const list = entries.map((e) => {
+        const p = dex.bySlug.get(e.slug)
+        return p ? { ...p, key: e.key, teamName: e.teamName || null } : null
+    }).filter(Boolean)
+    const keys = list.map((p) => p.key)
     const [natures, setNatures] = useState({})
     const [level, setLevel] = useState(50)
     const [moveQuery, setMoveQuery] = useState("")
     const [moveCats, setMoveCats] = useState([])        // Physical / Special / Status toggles; none = all
     const [champsMoves, setChampsMoves] = useState(false) // only moves usable in Pokémon Champions
-    const [openMoves, setOpenMoves] = useState({})   // { slug: moveIndex }: each Pokémon can have one move open
-    const [tests, setTests] = useState({})           // { slug: { stage, target } }: Testing Space steps per Pokémon
+    const [openMoves, setOpenMoves] = useState({})   // { columnKey: moveIndex }: each Pokémon can have one move open
+    const [tests, setTests] = useState({})           // { columnKey: { stage, target } }: Testing Space steps per Pokémon
     const setTest = (slug, step) => setTests((all) => ({ ...all, [slug]: step }))
-    const [doubles, setDoubles] = useState({})       // { slug: true } = test spread moves as Doubles
+    const [doubles, setDoubles] = useState({})       // { columnKey: true } = test spread moves as Doubles
     const [field, setField] = useState({ weather: null, terrain: null })   // Testing Space weather and terrain
-    const [boosts, setBoosts] = useState({})         // { slug: { atk, def, spa, spd, spe } } stat stages, -6 to +6
+    const [boosts, setBoosts] = useState({})         // { columnKey: { atk, def, spa, spd, spe } } stat stages, -6 to +6
     const [counts, setCounts] = useState({})         // { "pokemon:move": number } for Beat Up, Last Respects and Rage Fist
     const toggleCat = (c) => setMoveCats((all) => (all.includes(c) ? all.filter((x) => x !== c) : [...all, c]))
     // Learned moves (up to 4) are saved with the build as move slugs; the selected one is tested
     const moveIndexBySlug = useMemo(() => new Map(dex.moves.map((m, i) => [m.slug, i])), [dex])
-    const movesetOf = (p) => (buildOf(p.slug).moves || []).map((slug) => moveIndexBySlug.get(slug)).filter((i) => i !== undefined)
-    const [selectedMoves, setSelectedMoves] = useState({})   // { slug: move index }
-    const setMoveset = (p, indexes) => onBuild(p.slug, { ...buildOf(p.slug), moves: indexes.map((i) => dex.moves[i].slug) })
+    const movesetOf = (p) => (buildOf(p.key).moves || []).map((slug) => moveIndexBySlug.get(slug)).filter((i) => i !== undefined)
+    const [selectedMoves, setSelectedMoves] = useState({})   // { columnKey: move index }
+
+    // Forget a column's state once it closes, so reopening that Pokémon starts fresh
+    useEffect(() => {
+        const live = new Set(keys)
+        const prune = (set) => set((m) => {
+            const gone = Object.keys(m).filter((k) => !live.has(k) && !live.has(k.split("|")[0]))
+            if (!gone.length) return m
+            const next = { ...m }
+            gone.forEach((k) => delete next[k])
+            return next
+        })
+        ;[setNatures, setOpenMoves, setTests, setDoubles, setBoosts, setSelectedMoves, setCounts].forEach(prune)
+    }, [keys.join("|")])
+    const setMoveset = (p, indexes) => onBuild(p.key, { ...buildOf(p.key), moves: indexes.map((i) => dex.moves[i].slug) })
     const learnMove = (p, idx) => {
         const set = movesetOf(p)
         if (set.length < MOVESET_SIZE && !set.includes(idx)) setMoveset(p, [...set, idx])
     }
     const unlearnMove = (p, idx) => {
         setMoveset(p, movesetOf(p).filter((i) => i !== idx))
-        if (selectedMoves[p.slug] === idx) {
-            setSelectedMoves((all) => ({ ...all, [p.slug]: null }))
-            setTest(p.slug, { stage: "start" })
+        if (selectedMoves[p.key] === idx) {
+            setSelectedMoves((all) => ({ ...all, [p.key]: null }))
+            setTest(p.key, { stage: "start" })
         }
     }
     const selectMove = (p, idx) => {
-        setSelectedMoves((all) => ({ ...all, [p.slug]: idx }))
-        setTest(p.slug, { stage: "start" })   // a newly selected move starts its test over
+        setSelectedMoves((all) => ({ ...all, [p.key]: idx }))
+        setTest(p.key, { stage: "start" })   // a newly selected move starts its test over
     }
 
     const toggleMove = (slug, idx) => {
@@ -577,17 +596,17 @@ export default function PokemonModal({
     const blockedPokemon = blocked ? dex.bySlug.get(blocked) : null
 
     // Rows for every comparison
-    const natured = list.map((p) => naturedStats(p.base, natureOf(p.slug), level))
+    const natured = list.map((p) => naturedStats(p.base, natureOf(p.key), level))
     const maxC = list.map((p) => championsMaxStats(p.base))
-    const builtStats = list.map((p) => championsStats(p.base, buildOf(p.slug).sp, buildOf(p.slug).nature))
+    const builtStats = list.map((p) => championsStats(p.base, buildOf(p.key).sp, buildOf(p.key).nature))
     // A Pokémon as the damage calculator sees it: Champions build stats, chosen ability and held item
     const battler = (p, c) => {
-        const build = buildOf(p.slug)
+        const build = buildOf(p.key)
         return {
             slug: p.slug,
             types: p.types,
             base: p.base,
-            boosts: boosts[p.slug],
+            boosts: boosts[p.key],
             stats: builtStats[c],
             ability: dex.abilities[chosenAbility(p, dex, build)]?.slug,
             item: chosenItem(p, dex, build)?.id,
@@ -596,8 +615,8 @@ export default function PokemonModal({
     const bestRow = (rows) => STAT_LABELS.map((_, i) => bestOf(rows.map((r) => r[i])))
     const bestTotal = (rows) => bestOf(rows.map(sum))
 
-    const moves = useMemo(() => splitShared(list.map((p) => p.moveSet)), [slugs.join("|"), dex])
-    const games = useMemo(() => splitShared(list.map((p) => p.gameSet)), [slugs.join("|"), dex])
+    const moves = useMemo(() => splitShared(list.map((p) => p.moveSet)), [keys.join("|"), dex])
+    const games = useMemo(() => splitShared(list.map((p) => p.gameSet)), [keys.join("|"), dex])
     const sharedGames = list.length > 1 ? new Set(games.shared) : null
 
     function movesFor(p) {
@@ -654,7 +673,7 @@ export default function PokemonModal({
 
                     {/* Header per Pokémon */}
                     {list.map((p, c) => (
-                        <div key={p.slug} style={columnCell(c, list.length)}>
+                        <div key={p.key} style={columnCell(c, list.length)}>
                         <div style={{ position: "relative", backgroundColor: card, border: `1px solid ${line}`, borderRadius: 14, padding: 12, display: "flex", gap: 12, alignItems: "center" }}>
                             <img src={spriteUrl(p, true)} alt="" width={96} height={96} style={{ objectFit: "contain", flexShrink: 0 }} />
                             <div style={{ minWidth: 0 }}>
@@ -667,12 +686,13 @@ export default function PokemonModal({
                                     <Types types={p.types} small />
                                     {p.tags.map((t) => <span key={t} style={{ fontSize: 11, color: muted, border: `1px solid ${line}`, borderRadius: 6, padding: "1px 6px" }}>{capitalize(t)}</span>)}
                                 </div>
+                                <FormSwitcher dex={dex} pokemon={p} onSwitch={(slug) => onSwitchForm(p.key, slug)} style={{ marginTop: 8 }} />
                             </div>
                             <OstrichButton
                                 {...buttonProps("ghost", { position: "absolute", top: 6, right: 6, padding: "2px 8px", fontSize: 16 })}
                                 label="✕"
                                 aria-label={`Remove ${displayName(p)}`}
-                                onClick={() => onRemove(p.slug)}
+                                onClick={() => onRemove(p.key)}
                             />
                         </div>
                         </div>
@@ -693,10 +713,10 @@ export default function PokemonModal({
                         }
                     >
                         {list.map((p, c) => {
-                            const n = getNature(natureOf(p.slug))
+                            const n = getNature(natureOf(p.key))
                             return (
-                                <div key={p.slug}>
-                                    <NaturePicker value={natureOf(p.slug)} onChange={(name) => setNatures((all) => ({ ...all, [p.slug]: name }))} style={{ marginBottom: 8, width: "100%" }} />
+                                <div key={p.key}>
+                                    <NaturePicker value={natureOf(p.key)} onChange={(name) => setNatures((all) => ({ ...all, [p.key]: name }))} style={{ marginBottom: 8, width: "100%" }} />
                                     <StatRows
                                         values={natured[c]} max={level === 100 ? 700 : 400}
                                         colorFor={(i) => (i === n.up ? boost : i === n.down ? cut : text)}
@@ -714,13 +734,13 @@ export default function PokemonModal({
                     </Section>
 
                     <Section title="Type matchups">
-                        {list.map((p) => <TypeMatchups key={p.slug} types={p.types} />)}
+                        {list.map((p) => <TypeMatchups key={p.key} types={p.types} />)}
                     </Section>
 
                     <Section>
                         {list.map((p, c) => (
-                            <div key={p.slug}>
-                                <StatPlanner base={p.base} build={buildOf(p.slug)} onChange={(b) => onBuild(p.slug, b)} />
+                            <div key={p.key}>
+                                <StatPlanner base={p.base} build={buildOf(p.key)} onChange={(b) => onBuild(p.key, b)} />
                                 {list.length > 1 && (
                                     <div style={{ fontSize: 13, marginTop: 8 }}>
                                         Total <b style={{ color: bestTotal(builtStats) === sum(builtStats[c]) ? BEST : text }}>{sum(builtStats[c])}</b>
@@ -732,11 +752,11 @@ export default function PokemonModal({
 
                     <Section title="Ability & item">
                         {list.map((p) => {
-                            const build = buildOf(p.slug)
+                            const build = buildOf(p.key)
                             const chosen = chosenAbility(p, dex, build)
-                            const setAbility = (a) => onBuild(p.slug, { ...build, ability: dex.abilities[a]?.slug })
+                            const setAbility = (a) => onBuild(p.key, { ...build, ability: dex.abilities[a]?.slug })
                             return (
-                                <div key={p.slug}>
+                                <div key={p.key}>
                                     <SectionLabel style={{ marginTop: 0 }}>Ability</SectionLabel>
                                     <div role="radiogroup" aria-label={`${displayName(p)}'s ability`} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                                         {p.abilities.map(([a, hidden]) => (
@@ -762,7 +782,7 @@ export default function PokemonModal({
                                     {p.isMega ? (
                                         <div style={{ fontSize: 13, color: muted, lineHeight: 1.4 }}>Mega Evolutions can't hold an item.</div>
                                     ) : (
-                                        <ItemPicker dex={dex} item={chosenItem(p, dex, build)} onChange={(item) => onBuild(p.slug, { ...build, item })} />
+                                        <ItemPicker dex={dex} item={chosenItem(p, dex, build)} onChange={(item) => onBuild(p.key, { ...build, item })} />
                                     )}
                                 </div>
                             )
@@ -817,7 +837,7 @@ export default function PokemonModal({
                             const rows = movesFor(p)
                             const noChampsMoves = champsMoves && !p.moves.some((mv) => mv[1] & CHAMPIONS_MOVE_BIT)
                             return (
-                                <div key={p.slug}>
+                                <div key={p.key}>
                                     <div style={{ fontSize: 13, marginBottom: 6 }}>
                                         <b>{p.moves.length}</b> moves total
                                         {list.length > 1 && <span style={{ color: muted }}> · {moves.shared.length} shared by all · {moves.only[c].length} only this one</span>}
@@ -834,8 +854,8 @@ export default function PokemonModal({
                                             <MoveTable
                                                 rows={rows}
                                                 maxWidth={list.length === 1 ? 860 : undefined}
-                                                expandedIdx={openMoves[p.slug] ?? null}
-                                                onToggle={(idx) => toggleMove(p.slug, idx)}
+                                                expandedIdx={openMoves[p.key] ?? null}
+                                                onToggle={(idx) => toggleMove(p.key, idx)}
                                                 learned={new Set(movesetOf(p))}
                                                 canLearn={movesetOf(p).length < MOVESET_SIZE}
                                                 onLearn={(idx) => learnMove(p, idx)}
@@ -843,7 +863,7 @@ export default function PokemonModal({
                                             <Moveset
                                                 moves={movesetOf(p).map((i) => dex.moves[i])}
                                                 indexes={movesetOf(p)}
-                                                selected={selectedMoves[p.slug] ?? null}
+                                                selected={selectedMoves[p.key] ?? null}
                                                 onSelect={(idx) => selectMove(p, idx)}
                                                 onRemove={(idx) => unlearnMove(p, idx)}
                                                 maxWidth={list.length === 1 ? 860 : undefined}
@@ -868,30 +888,30 @@ export default function PokemonModal({
                         }
                     >
                         {list.map((p, c) => {
-                            const move = selectedMoves[p.slug] != null && movesetOf(p).includes(selectedMoves[p.slug]) ? dex.moves[selectedMoves[p.slug]] : null
-                            const step = tests[p.slug] || { stage: "start" }
-                            const others = list.filter((o) => o.slug !== p.slug)
+                            const move = selectedMoves[p.key] != null && movesetOf(p).includes(selectedMoves[p.key]) ? dex.moves[selectedMoves[p.key]] : null
+                            const step = tests[p.key] || { stage: "start" }
+                            const others = list.filter((o) => o.key !== p.key)
                             let body
                             if (!move) {
                                 body = <span style={{ fontSize: 13, color: muted }}>Select one of {displayName(p)}'s learned moves to test it.</span>
                             } else if (step.stage === "start") {
                                 body = (
                                     <span style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-                                        <OstrichButton {...buttonProps("dark")} label={`Test ${move.name}`} onClick={() => setTest(p.slug, { stage: "targets" })} />
+                                        <OstrichButton {...buttonProps("dark")} label={`Test ${move.name}`} onClick={() => setTest(p.key, { stage: "targets" })} />
                                         {COUNTED_MOVES[move.slug] && (
                                             <CountBox
                                                 slug={move.slug}
-                                                value={counts[`${p.slug}:${move.slug}`] ?? COUNTED_MOVES[move.slug].min}
-                                                onChange={(n) => setCounts((all) => ({ ...all, [`${p.slug}:${move.slug}`]: n }))}
+                                                value={counts[`${p.key}|${move.slug}`] ?? COUNTED_MOVES[move.slug].min}
+                                                onChange={(n) => setCounts((all) => ({ ...all, [`${p.key}|${move.slug}`]: n }))}
                                             />
                                         )}
                                         {move.spread && (
                                             <OstrichSelectionBox
                                                 option="Doubles"
-                                                selected={!!doubles[p.slug]}
+                                                selected={!!doubles[p.key]}
                                                 singleOption={false}
                                                 markerType="box"
-                                                onSelect={() => setDoubles((all) => ({ ...all, [p.slug]: !all[p.slug] }))}
+                                                onSelect={() => setDoubles((all) => ({ ...all, [p.key]: !all[p.key] }))}
                                                 style={{ alignItems: "center" }}
                                                 markerAreaStyle={{ height: "auto" }}
                                                 markerStyle={{ width: 20, height: 20, minWidth: 20, minHeight: 20, margin: 0, padding: 0, borderRadius: 5, borderWidth: 1.5, borderColor: "#b9bfd3", backgroundColor: card }}
@@ -905,28 +925,28 @@ export default function PokemonModal({
                                 body = others.length ? (
                                     <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                                         {others.map((o) => (
-                                            <OstrichButton key={o.slug} {...buttonProps("dark")} label={`Test on ${displayName(o)}`} onClick={() => setTest(p.slug, { stage: "result", target: o.slug })} />
+                                            <OstrichButton key={o.key} {...buttonProps("dark")} label={`Test on ${displayName(o)}`} onClick={() => setTest(p.key, { stage: "result", target: o.key })} />
                                         ))}
                                     </span>
                                 ) : (
                                     <span style={{ fontSize: 13, color: muted }}>Open another Pokémon to test {move.name} on.</span>
                                 )
                             } else {
-                                const target = list.find((o) => o.slug === step.target)
+                                const target = list.find((o) => o.key === step.target)
                                 body = (
                                     <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
-                                        {target && <TestResult move={move} attacker={battler(p, c)} target={target} defender={battler(target, list.indexOf(target))} doubles={!!doubles[p.slug]} weather={field.weather} count={counts[`${p.slug}:${move.slug}`]} />}
-                                        <OstrichButton {...buttonProps("light")} label="Back to testing" onClick={() => setTest(p.slug, { stage: "targets" })} />
+                                        {target && <TestResult move={move} attacker={battler(p, c)} target={target} defender={battler(target, list.indexOf(target))} doubles={!!doubles[p.key]} weather={field.weather} count={counts[`${p.key}|${move.slug}`]} />}
+                                        <OstrichButton {...buttonProps("light")} label="Back to testing" onClick={() => setTest(p.key, { stage: "targets" })} />
                                     </span>
                                 )
                             }
-                            return <div key={p.slug} style={{ display: "flex", alignItems: "center", minHeight: 40 }}>{body}</div>
+                            return <div key={p.key} style={{ display: "flex", alignItems: "center", minHeight: 40 }}>{body}</div>
                         })}
                         {list.map((p) => (
                             <StatStages
-                                key={`${p.slug}-stages`}
-                                stages={boosts[p.slug] || {}}
-                                onChange={(stages) => setBoosts((all) => ({ ...all, [p.slug]: stages }))}
+                                key={`${p.key}-stages`}
+                                stages={boosts[p.key] || {}}
+                                onChange={(stages) => setBoosts((all) => ({ ...all, [p.key]: stages }))}
                             />
                         ))}
                     </Section>
@@ -936,9 +956,9 @@ export default function PokemonModal({
                         {list.map((p) => {
                             const team = currentTeam(teams)
                             const onTeam = team?.members.some((m) => m.slug === p.slug)
-                            const build = buildOf(p.slug)
+                            const build = buildOf(p.key)
                             return (
-                                <div key={p.slug} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, flexWrap: "wrap" }}>
+                                <div key={p.key} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, flexWrap: "wrap" }}>
                                     {team ? (
                                         <OstrichButton
                                             {...buttonProps("dark")}
@@ -961,7 +981,7 @@ export default function PokemonModal({
 
                     <Section title="Evolution" spaceAbove={24}>
                         {list.map((p) => (
-                            <div key={p.slug}>
+                            <div key={p.key}>
                                 {p.evo.single || p.chain === null || p.chain === undefined ? (
                                     <span style={{ fontSize: 14, color: muted }}>Doesn't evolve</span>
                                 ) : (
@@ -973,7 +993,7 @@ export default function PokemonModal({
 
                     <Section title="Games" right={sharedGames && <span style={{ fontSize: 12, color: muted }}>Dark = every Pokémon here is in that game</span>}>
                         {list.map((p) => (
-                            <div key={p.slug}>
+                            <div key={p.key}>
                                 <div style={{ fontSize: 13, marginBottom: 6 }}><b>{p.games.length}</b> games</div>
                                 {p.games.length ? <GamesByGen games={p.games} versions={dex.versions} shared={sharedGames} /> : <span style={{ fontSize: 13, color: muted }}>PokéAPI doesn't list any games yet.</span>}
                             </div>

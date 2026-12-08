@@ -21,7 +21,7 @@ import FiltersModal from "../../../components/Pokedex/FiltersModal";
 import PokemonTable from "../../../components/Pokedex/PokemonTable";
 import PokemonModal, { MAX_OPEN } from "../../../components/Pokedex/PokemonModal";
 import TeamCollector from "../../../components/Pokedex/TeamCollector";
-import { cleanTeams, removeFromTeam, deleteTeam } from "../../../constants/projects/pokedex/teams";
+import { cleanTeams, removeFromTeam, deleteTeam, switchMemberForm, findMember, setMemberBuild } from "../../../constants/projects/pokedex/teams";
 import {
     POKEDEX_THEME, buttonProps, cardStyle, ink, lime, muted, text, line, wash, card, font,
 } from "../../../components/Pokedex/pokedexTheme";
@@ -31,7 +31,7 @@ const DISPLAY = { mode: "base" }   // the list always shows base stats
 const HEADER_HEIGHT = 55           // the site's fixed header bar (components/global/headerBar.js)
 const SAVE_KEY = "codex-pokedex-v1"
 
-// Champions builds are remembered in this browser (storage can be blocked, so never let it throw)
+// Teams are remembered in this browser (storage can be blocked, so never let it throw)
 function loadSaved() {
     try {
         return JSON.parse(window.localStorage.getItem(SAVE_KEY)) || {}
@@ -93,12 +93,15 @@ export default function Pokedex() {
     // Modals
     const [filtersOpen, setFiltersOpen] = useState(false)
     const [detailsOpen, setDetailsOpen] = useState(false)
-    const [openSlugs, setOpenSlugs] = useState([])   // Pokémon in the details modal, up to 3
+    // Columns in the details modal, up to 3. Each is a Pokédex Pokémon { key: slug, slug } or a
+    // team member { key: "team:1:2", teamId, memberId } (its form is read from the team)
+    const [open, setOpen] = useState([])
     const [blocked, setBlocked] = useState(null)     // the one that didn't fit
 
-    // Champions builds, per Pokémon, and saved teams (see constants/projects/pokedex/teams.js)
-    const [builds, setBuilds] = useState({})
+    // Saved teams (see constants/projects/pokedex/teams.js). Builds made from the Pokédex are
+    // drafts: never saved, and dropped when the Pokémon leaves the details modal.
     const [teams, setTeams] = useState([])
+    const [drafts, setDrafts] = useState({})        // { key: build } for Pokédex columns
     const [restored, setRestored] = useState(false)
 
     ////////////////
@@ -123,14 +126,13 @@ export default function Pokedex() {
 
     useEffect(() => {
         const saved = loadSaved()
-        if (saved.builds && typeof saved.builds === "object") setBuilds(saved.builds)
         setTeams(cleanTeams(saved.teams))
         setRestored(true)
     }, [])
 
     useEffect(() => {
-        if (restored) save({ builds, teams })
-    }, [builds, teams, restored])
+        if (restored) save({ teams })
+    }, [teams, restored])
 
     // Back to page 1 whenever the list changes
     useEffect(() => { setPage(0) }, [filters, sort])
@@ -154,43 +156,99 @@ export default function Pokedex() {
     )
 
     // Clicking a Pokémon adds it to the details modal (up to 3; a 4th is turned away with a note)
-    const openPokemon = useCallback((slug) => {
+    // The open columns as the modal sees them: team members get their current form and team name
+    const entries = useMemo(() => open
+        .map((e) => {
+            if (!e.teamId) return e
+            const member = findMember(teams, e.teamId, e.memberId)
+            const team = teams.find((t) => t.id === e.teamId)
+            return member ? { ...e, slug: member.slug, teamName: team.name } : null
+        })
+        .filter(Boolean), [open, teams])
+
+    // A team member that was removed (or whose team was deleted) leaves the modal too
+    useEffect(() => {
+        if (entries.length !== open.length) {
+            setOpen((list) => list.filter((e) => !e.teamId || findMember(teams, e.teamId, e.memberId)))
+            if (!entries.length) setDetailsOpen(false)
+        }
+    }, [entries.length, open.length, teams])
+
+    // Adds a column, unless 3 are already open (then it's blocked with a note)
+    const addColumn = useCallback((entry) => {
         setDetailsOpen(true)
-        setOpenSlugs((list) => {
-            if (list.includes(slug)) {
+        setOpen((list) => {
+            if (list.some((e) => e.key === entry.key)) {
                 setBlocked(null)
                 return list
             }
             if (list.length >= MAX_OPEN) {
-                setBlocked(slug)
+                setBlocked(entry.slug || entry.key)
                 return list
             }
             setBlocked(null)
-            return [...list, slug]
+            return [...list, entry]
         })
     }, [])
+    const openPokemon = useCallback((slug) => addColumn({ key: slug, slug }), [addColumn])
+    const openTeamMember = useCallback((teamId, memberId) => {
+        addColumn({ key: `team:${teamId}:${memberId}`, teamId, memberId, slug: findMember(teams, teamId, memberId)?.slug })
+    }, [addColumn, teams])
 
-    function removePokemon(slug) {
+    const dropDrafts = (keys) => setDrafts((all) => {
+        const next = { ...all }
+        keys.forEach((k) => delete next[k])
+        return next
+    })
+
+    // Removing a Pokémon from the modal throws away its Pokédex draft
+    function removePokemon(key) {
         setBlocked(null)
-        setOpenSlugs((list) => {
-            const next = list.filter((s) => s !== slug)
+        dropDrafts([key])
+        setOpen((list) => {
+            const next = list.filter((e) => e.key !== key)
             if (!next.length) setDetailsOpen(false)
             return next
         })
     }
-
     function clearPokemon() {
         setBlocked(null)
-        setOpenSlugs([])
+        setDrafts({})
+        setOpen([])
         setDetailsOpen(false)
     }
-
     function closeDetails() {
         setBlocked(null)
         setDetailsOpen(false)
     }
 
-    const setBuild = useCallback((slug, build) => setBuilds((all) => ({ ...all, [slug]: build })), [])
+    // Swap a column for another form. A Pokédex column starts the new form fresh (if that form
+    // is already open, this column just closes); a team member changes form and keeps its build.
+    function switchForm(key, to) {
+        const entry = open.find((e) => e.key === key)
+        if (!entry) return
+        if (entry.teamId) {
+            const team = teams.find((t) => t.id === entry.teamId)
+            const index = team ? team.members.findIndex((m) => m.id === entry.memberId) : -1
+            if (index >= 0) setTeams((all) => switchMemberForm(all, entry.teamId, index, to))
+            return
+        }
+        dropDrafts([key])
+        setOpen((list) => (list.some((e) => e.key === to) ? list.filter((e) => e.key !== key) : list.map((e) => (e.key === key ? { key: to, slug: to } : e))))
+    }
+
+    // Builds for the open columns: a team member's own build, or the Pokédex draft
+    const builds = useMemo(() => Object.fromEntries(entries.map((e) => [
+        e.key,
+        e.teamId ? findMember(teams, e.teamId, e.memberId)?.build : drafts[e.key],
+    ]).filter(([, b]) => b)), [entries, teams, drafts])
+
+    // Edits to a team member are saved to its team; Pokédex edits stay in the draft
+    const setBuild = useCallback((key, build) => {
+        const entry = open.find((e) => e.key === key)
+        if (entry?.teamId) setTeams((all) => setMemberBuild(all, entry.teamId, entry.memberId, build))
+        else setDrafts((all) => ({ ...all, [key]: build }))
+    }, [open])
 
     // Clicking a column header: same column flips direction, new column starts high-to-low for numbers
     function onSort(key) {
@@ -323,7 +381,7 @@ export default function Pokedex() {
 
     // Shows what's in the details modal while it's closed, so it can be reopened
     function renderOpenTray() {
-        if (detailsOpen || !openSlugs.length || !dex) return null
+        if (detailsOpen || !entries.length || !dex) return null
         return (
             <div style={{
                 position: "fixed", bottom: 16, left: "50%", transform: "translateX(-50%)", zIndex: 40,
@@ -331,7 +389,7 @@ export default function Pokedex() {
                 boxShadow: "0 10px 30px rgba(17,1,59,0.35)", flexWrap: "wrap", maxWidth: "94vw",
             }}>
                 <span style={{ fontSize: 13, color: "white", opacity: 0.85 }}>
-                    {openSlugs.map((s) => dex.bySlug.get(s)?.label || s).join(" · ")}
+                    {entries.map((e) => dex.bySlug.get(e.slug)?.label || e.slug).join(" · ")}
                 </span>
                 <OstrichButton {...buttonProps("lime", { padding: "5px 12px" })} label="Show details" onClick={() => setDetailsOpen(true)} />
                 <OstrichButton {...buttonProps("ghost", { color: "white" })} labelStyle={{ color: "#c9c3ee", fontSize: 13 }} label="Clear" onClick={clearPokemon} />
@@ -362,7 +420,8 @@ export default function Pokedex() {
                         teams={teams}
                         onDeleteTeam={(id) => setTeams((all) => deleteTeam(all, id))}
                         onRemoveMember={(id, i) => setTeams((all) => removeFromTeam(all, id, i))}
-                        onOpen={openPokemon}
+                        onSwitchForm={(id, i, slug) => setTeams((all) => switchMemberForm(all, id, i, slug))}
+                        onOpen={openTeamMember}
                     />
                 ) : (
                     <>
@@ -374,7 +433,7 @@ export default function Pokedex() {
                                 display={DISPLAY}
                                 sort={sort}
                                 onSort={onSort}
-                                openSlugs={openSlugs}
+                                openSlugs={entries.filter((e) => !e.teamId).map((e) => e.slug)}
                                 onOpen={openPokemon}
                                 stickyTop={HEADER_HEIGHT}
                                 isMobile={isMobile}
@@ -394,10 +453,10 @@ export default function Pokedex() {
                     isMobile={isMobile}
                 />
                 <PokemonModal
-                    isOpen={detailsOpen && openSlugs.length > 0}
+                    isOpen={detailsOpen && entries.length > 0}
                     onClose={closeDetails}
                     dex={dex}
-                    slugs={openSlugs}
+                    entries={entries}
                     onRemove={removePokemon}
                     onClear={clearPokemon}
                     blocked={blocked}
@@ -406,6 +465,7 @@ export default function Pokedex() {
                     onBuild={setBuild}
                     teams={teams}
                     onTeams={setTeams}
+                    onSwitchForm={switchForm}
                     onOpen={openPokemon}
                     isMobile={isMobile}
                 />

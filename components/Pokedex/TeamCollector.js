@@ -1,13 +1,18 @@
 import React from "react";
 import { OstrichButton } from "@ostrich_development/ostrich-components";
-import { buttonProps, cardStyle, SectionHeading, Types, card, line, muted, text, font } from "./pokedexTheme";
-import { displayName, spriteUrl } from "../../constants/projects/pokedex/dexData";
+import { buttonProps, cardStyle, SectionHeading, SectionLabel, Types, TypeBadge, card, line, muted, text, font } from "./pokedexTheme";
+import { defensiveMatchups } from "../../constants/projects/pokedex/typeChart";
+import { MOVE_TYPE_ORDER } from "./PokemonModal";
+import { displayName, spriteUrl, chosenAbility } from "../../constants/projects/pokedex/dexData";
+import { moveTypeWith } from "../../constants/projects/pokedex/damageCalc";
 import { natureLabel, NEUTRAL_NATURE } from "../../constants/projects/pokedex/statMath";
 import { TEAM_SIZE } from "../../constants/projects/pokedex/teams";
+import FormSwitcher from "./FormSwitcher";
 
 // The Team Collector tab: every saved team, each with its members.
-// onDeleteTeam(teamId)   onRemoveMember(teamId, memberIndex)   onOpen(slug) opens a Pokémon's details
-export default function TeamCollector({ dex, teams, onDeleteTeam, onRemoveMember, onOpen }) {
+// onDeleteTeam(teamId)   onRemoveMember(teamId, memberIndex)   onOpen(teamId, memberId) opens that member's build
+// onSwitchForm(teamId, memberIndex, newSlug)
+export default function TeamCollector({ dex, teams, onDeleteTeam, onRemoveMember, onOpen, onSwitchForm }) {
     if (!teams.length) {
         return (
             <div style={{ ...cardStyle, padding: 30, textAlign: "center", color: muted, fontSize: 15 }}>
@@ -26,10 +31,16 @@ export default function TeamCollector({ dex, teams, onDeleteTeam, onRemoveMember
                         <OstrichButton {...buttonProps("light", { padding: "5px 12px", fontSize: 13 })} label="Delete team" aria-label={`Delete ${team.name}`} onClick={() => onDeleteTeam(team.id)} />
                     </div>
                     {team.members.length ? (
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 10 }}>
-                            {team.members.map((member, i) => (
-                                <Member key={`${member.slug}-${i}`} dex={dex} member={member} onRemove={() => onRemoveMember(team.id, i)} onOpen={onOpen} />
-                            ))}
+                        // Members and analysis sit side by side when there's room, and stack when there isn't
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
+                            <div style={{ flex: "1 1 720px", maxWidth: 960, minWidth: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 10 }}>
+                                {team.members.map((member, i) => (
+                                    <Member key={member.id ?? `${member.slug}-${i}`} dex={dex} member={member} onRemove={() => onRemoveMember(team.id, i)} onOpen={() => onOpen(team.id, member.id)} onSwitch={(slug) => onSwitchForm(team.id, i, slug)} />
+                                ))}
+                            </div>
+                            <div style={{ flex: "1 1 340px", minWidth: 0 }}>
+                                <TeamAnalysis dex={dex} members={team.members} />
+                            </div>
                         </div>
                     ) : (
                         <div style={{ fontSize: 13, color: muted }}>This team is empty.</div>
@@ -40,8 +51,63 @@ export default function TeamCollector({ dex, teams, onDeleteTeam, onRemoveMember
     )
 }
 
+// A grid of every type with a count in each cell, redder/greener as the count rises.
+// countFor(type) -> the Pokémon it counts (their names show on hover)
+const SHADES = {
+    bad: ["#fbd3d8", "#f08a98", "#d1293d"],
+    good: ["#d4f2df", "#7fd3a2", "#1f9d5c"],
+}
+function TypeCountGrid({ title, tone, countFor }) {
+    return (
+        <div>
+            <SectionLabel style={{ marginTop: 0 }}>{title}</SectionLabel>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(74px, 1fr))", gap: 6 }}>
+                {MOVE_TYPE_ORDER.map((t) => {
+                    const who = countFor(t)
+                    const n = who.length
+                    const bg = n ? SHADES[tone][Math.min(n, 3) - 1] : "transparent"
+                    const fg = !n ? "#9aa0b4" : n >= 3 ? "white" : tone === "bad" ? "#a3172a" : "#17804a"
+                    return (
+                        <div
+                            key={t}
+                            title={n ? who.map(displayName).join(", ") : undefined}
+                            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "5px 2px", borderRadius: 8, border: `1px solid ${line}`, backgroundColor: card }}
+                        >
+                            <TypeBadge type={t} small />
+                            <span style={{ minWidth: 30, textAlign: "center", fontSize: 13, fontWeight: 800, borderRadius: 6, padding: "1px 6px", backgroundColor: bg, color: fg }}>
+                                {n}
+                            </span>
+                        </div>
+                    )
+                })}
+            </div>
+        </div>
+    )
+}
+
+// Weaknesses: members each attacking type hits super effectively.
+// Coverage: members with a learned damaging move that's super effective on each type (after abilities like Liquid Voice).
+function TeamAnalysis({ dex, members }) {
+    const team = members.map((m) => ({ p: dex.bySlug.get(m.slug), build: m.build || {} })).filter((x) => x.p)
+    const defending = team.map(({ p }) => defensiveMatchups(p.types))
+    const attackTypes = team.map(({ p, build }) => {
+        const ability = dex.abilities[chosenAbility(p, dex, build)]?.slug
+        const types = (build.moves || [])
+            .map((slug) => dex.moves.find((m) => m.slug === slug))
+            .filter((m) => m && m.cat !== "status" && m.power)
+            .map((m) => moveTypeWith(ability, m))
+        return [...new Set(types)]
+    })
+    return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <TypeCountGrid title="Weaknesses" tone="bad" countFor={(t) => team.filter((x, i) => defending[i][t] > 1).map((x) => x.p)} />
+            <TypeCountGrid title="Coverage" tone="good" countFor={(t) => team.filter((x, i) => attackTypes[i].some((a) => defensiveMatchups([t])[a] > 1)).map((x) => x.p)} />
+        </div>
+    )
+}
+
 // One team member: sprite, name, types, and its saved build
-function Member({ dex, member, onRemove, onOpen }) {
+function Member({ dex, member, onRemove, onOpen, onSwitch }) {
     const p = dex.bySlug.get(member.slug)
     const build = member.build || {}
     const ability = p ? dex.abilities.find((a) => a.slug === build.ability) || dex.abilities[p.abilities[0]?.[0]] : null
@@ -54,17 +120,18 @@ function Member({ dex, member, onRemove, onOpen }) {
         </>
     )
     return (
-        <div style={{ display: "flex", gap: 10, padding: 10, borderRadius: 10, border: `1px solid ${line}`, backgroundColor: card, alignItems: "flex-start" }}>
+        <div
+            role={p ? "button" : undefined}
+            tabIndex={p ? 0 : undefined}
+            aria-label={p ? `Open ${displayName(p)}` : undefined}
+            onClick={() => p && onOpen()}
+            onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && p && onOpen()}
+            style={{ display: "flex", gap: 10, padding: 10, borderRadius: 10, border: `1px solid ${line}`, backgroundColor: card, alignItems: "flex-start", cursor: p ? "pointer" : "default" }}
+        >
             {p && <img src={spriteUrl(p)} alt="" width={56} height={56} loading="lazy" style={{ imageRendering: "pixelated", flexShrink: 0 }} />}
             <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <span
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => p && onOpen(p.slug)}
-                        onKeyDown={(e) => e.key === "Enter" && p && onOpen(p.slug)}
-                        style={{ fontWeight: 700, fontSize: 15, color: text, cursor: p ? "pointer" : "default" }}
-                    >
+                    <span style={{ fontWeight: 700, fontSize: 15, color: text }}>
                         {p ? displayName(p) : member.slug}
                     </span>
                     {p && <Types types={p.types} small />}
@@ -75,13 +142,21 @@ function Member({ dex, member, onRemove, onOpen }) {
                     {row("Nature", natureLabel(build.nature || NEUTRAL_NATURE))}
                     {row("Moves", moves.length ? moves.join(", ") : "—")}
                 </div>
+                {/* The form dropdown and remove button work on their own without opening the card */}
+                {p && (
+                    <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} style={{ cursor: "default" }}>
+                        <FormSwitcher dex={dex} pokemon={p} onSwitch={onSwitch} style={{ marginTop: 8 }} />
+                    </div>
+                )}
             </div>
-            <OstrichButton
-                {...buttonProps("ghost", { padding: "0 6px", fontSize: 15 })}
-                label="×"
-                aria-label={`Remove ${p ? displayName(p) : member.slug} from the team`}
-                onClick={onRemove}
-            />
+            <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                <OstrichButton
+                    {...buttonProps("ghost", { padding: "0 6px", fontSize: 15 })}
+                    label="×"
+                    aria-label={`Remove ${p ? displayName(p) : member.slug} from the team`}
+                    onClick={onRemove}
+                />
+            </span>
         </div>
     )
 }
