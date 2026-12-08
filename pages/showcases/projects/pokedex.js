@@ -20,6 +20,8 @@ import SearchPicker from "../../../components/Pokedex/SearchPicker";
 import FiltersModal from "../../../components/Pokedex/FiltersModal";
 import PokemonTable from "../../../components/Pokedex/PokemonTable";
 import PokemonModal, { MAX_OPEN } from "../../../components/Pokedex/PokemonModal";
+import TeamCollector from "../../../components/Pokedex/TeamCollector";
+import { cleanTeams, removeFromTeam, deleteTeam } from "../../../constants/projects/pokedex/teams";
 import {
     POKEDEX_THEME, buttonProps, cardStyle, ink, lime, muted, text, line, wash, card, font,
 } from "../../../components/Pokedex/pokedexTheme";
@@ -69,7 +71,8 @@ export default function Pokedex() {
 
     // Header tab bar (see components/global/headerBar.js)
     const [, setDirectory] = useAtom(directoryDataState)
-    const [, setCurrentTab] = useAtom(tabBarState)
+    const [currentTab, setCurrentTab] = useAtom(tabBarState)
+    const showTeams = currentTab === "Team Collector"
     useEffect(() => {
         setDirectory("Pokedex")
         setCurrentTab("Pokédex")
@@ -93,8 +96,9 @@ export default function Pokedex() {
     const [openSlugs, setOpenSlugs] = useState([])   // Pokémon in the details modal, up to 3
     const [blocked, setBlocked] = useState(null)     // the one that didn't fit
 
-    // Champions builds, per Pokémon
+    // Champions builds, per Pokémon, and saved teams (see constants/projects/pokedex/teams.js)
     const [builds, setBuilds] = useState({})
+    const [teams, setTeams] = useState([])
     const [restored, setRestored] = useState(false)
 
     ////////////////
@@ -120,12 +124,13 @@ export default function Pokedex() {
     useEffect(() => {
         const saved = loadSaved()
         if (saved.builds && typeof saved.builds === "object") setBuilds(saved.builds)
+        setTeams(cleanTeams(saved.teams))
         setRestored(true)
     }, [])
 
     useEffect(() => {
-        if (restored) save({ builds })
-    }, [builds, restored])
+        if (restored) save({ builds, teams })
+    }, [builds, teams, restored])
 
     // Back to page 1 whenever the list changes
     useEffect(() => { setPage(0) }, [filters, sort])
@@ -351,21 +356,33 @@ export default function Pokedex() {
         }
         return (
             <>
-                {renderControls()}
-                <div style={{ marginTop: 14 }}>
-                    <PokemonTable
-                        rows={pageRows}
+                {showTeams ? (
+                    <TeamCollector
                         dex={dex}
-                        display={DISPLAY}
-                        sort={sort}
-                        onSort={onSort}
-                        openSlugs={openSlugs}
+                        teams={teams}
+                        onDeleteTeam={(id) => setTeams((all) => deleteTeam(all, id))}
+                        onRemoveMember={(id, i) => setTeams((all) => removeFromTeam(all, id, i))}
                         onOpen={openPokemon}
-                        stickyTop={HEADER_HEIGHT}
-                        isMobile={isMobile}
                     />
-                </div>
-                {renderPager()}
+                ) : (
+                    <>
+                        {renderControls()}
+                        <div style={{ marginTop: 14 }}>
+                            <PokemonTable
+                                rows={pageRows}
+                                dex={dex}
+                                display={DISPLAY}
+                                sort={sort}
+                                onSort={onSort}
+                                openSlugs={openSlugs}
+                                onOpen={openPokemon}
+                                stickyTop={HEADER_HEIGHT}
+                                isMobile={isMobile}
+                            />
+                        </div>
+                        {renderPager()}
+                    </>
+                )}
                 <FiltersModal
                     isOpen={filtersOpen}
                     onClose={() => setFiltersOpen(false)}
@@ -387,6 +404,8 @@ export default function Pokedex() {
                     onDismissBlocked={() => setBlocked(null)}
                     builds={builds}
                     onBuild={setBuild}
+                    teams={teams}
+                    onTeams={setTeams}
                     onOpen={openPokemon}
                     isMobile={isMobile}
                 />

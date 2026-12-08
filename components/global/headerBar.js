@@ -134,9 +134,8 @@ export const HeaderBar = ({
                     onClick: (() => setActiveTabBar("Pokédex"))
                 },
                 {
-                    // Placeholder: does nothing yet
                     title: "Team Collector",
-                    clickable: false
+                    onClick: (() => setActiveTabBar("Team Collector"))
                 },
                 {
                     title: "Back to Projects",

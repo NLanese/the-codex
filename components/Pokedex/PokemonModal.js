@@ -14,6 +14,7 @@ import {
 } from "../../constants/projects/pokedex/dexData";
 import { defensiveMatchups, multiplierLabel } from "../../constants/projects/pokedex/typeChart";
 import { damageSummary, WEATHERS, COUNTED_MOVES, parseCount } from "../../constants/projects/pokedex/damageCalc";
+import { TEAM_SIZE, currentTeam, createTeam, addToTeam } from "../../constants/projects/pokedex/teams";
 import {
     STAT_LABELS, NEUTRAL_NATURE, naturedStats, championsMaxStats, championsStats, getNature,
 } from "../../constants/projects/pokedex/statMath";
@@ -530,6 +531,7 @@ function MoveTable({ rows, expandedIdx, onToggle, maxWidth, learned, canLearn, o
 
 export default function PokemonModal({
     isOpen, onClose, dex, slugs, onRemove, onClear, blocked, onDismissBlocked, builds, onBuild, onOpen, isMobile,
+    teams = [], onTeams = () => {},
 }) {
     const list = slugs.map((s) => dex.bySlug.get(s)).filter(Boolean)
     const [natures, setNatures] = useState({})
@@ -927,6 +929,34 @@ export default function PokemonModal({
                                 onChange={(stages) => setBoosts((all) => ({ ...all, [p.slug]: stages }))}
                             />
                         ))}
+                    </Section>
+
+                    {/* Teams: add to the newest team while it has room, otherwise start a new one */}
+                    <Section title="Team">
+                        {list.map((p) => {
+                            const team = currentTeam(teams)
+                            const onTeam = team?.members.some((m) => m.slug === p.slug)
+                            const build = buildOf(p.slug)
+                            return (
+                                <div key={p.slug} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, flexWrap: "wrap" }}>
+                                    {team ? (
+                                        <OstrichButton
+                                            {...buttonProps("dark")}
+                                            label={onTeam ? `On ${team.name}` : `Add to ${team.name}`}
+                                            disabled={onTeam}
+                                            onClick={() => onTeams(addToTeam(teams, team.id, p.slug, build))}
+                                        />
+                                    ) : (
+                                        <OstrichButton
+                                            {...buttonProps("dark")}
+                                            label={`Create new Team with ${displayName(p)}`}
+                                            onClick={() => onTeams(createTeam(teams, p.slug, build))}
+                                        />
+                                    )}
+                                    {team && <span style={{ fontSize: 13, color: muted }}>{team.members.length}/{TEAM_SIZE}</span>}
+                                </div>
+                            )
+                        })}
                     </Section>
 
                     <Section title="Evolution" spaceAbove={24}>
