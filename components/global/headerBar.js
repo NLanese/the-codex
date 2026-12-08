@@ -164,6 +164,10 @@ export const HeaderBar = ({
                     onClick: (() => setActiveTabBar("Gallery"))
                 },
                 {
+                    title: "Colorado Budget",
+                    onClick: (() => setActiveTabBar("Colorado Budget"))
+                },
+                {
                     title: "Socials",
                     onClick: (() => setActiveTabBar("Socials"))
                 }

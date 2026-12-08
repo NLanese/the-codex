@@ -11,6 +11,7 @@ import { directoryDataState, tabBarState } from "../../../jotai/atoms";
 import { OstrichTheme, OstrichButton, OstCard, OstrichCalendar } from "@ostrich_development/ostrich-components";
 
 // Hub
+import BudgetTab from "../../../components/ArapahoeYR/BudgetTab";
 import useViewport from "../../../constants/functions/useViewport";
 import { ORG, EVENTS, SOCIALS, GALLERY } from "../../../constants/projects/arapahoe_yr/hubData";
 import {
@@ -24,6 +25,7 @@ const LOGO = "/assets/project_images/yrs/main_logo.jpeg"
 const HOME = "Home"
 const CALENDAR = "Calendar"
 const GALLERY_TAB = "Gallery"
+const BUDGET_TAB = "Colorado Budget"
 const SOCIALS_TAB = "Socials"
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
@@ -119,7 +121,7 @@ export default function ArapahoeYoungRepublicans() {
     // The day picked on the calendar (only days with events can be clicked)
     const [picked, setPicked] = useState(null)
 
-    const view = [HOME, CALENDAR, GALLERY_TAB, SOCIALS_TAB].includes(currentTab) ? currentTab : HOME
+    const view = [HOME, CALENDAR, GALLERY_TAB, BUDGET_TAB, SOCIALS_TAB].includes(currentTab) ? currentTab : HOME
 
     // Gallery: which photo is open full size (index into photos), or null
     const photos = useMemo(() => GALLERY.filter((p) => p && p.src), [GALLERY])
@@ -410,9 +412,12 @@ export default function ArapahoeYoungRepublicans() {
                                 noShadow
                                 onClick={live ? () => openLink(s.url) : undefined}
                                 style={{
-                                    margin: 0, padding: 16, borderRadius: 12, backgroundColor: wash, border: `1px solid ${line}`,
-                                    // Accent line: across the top on desktop, down the left side on phones
-                                    [isMobile ? "borderLeft" : "borderTop"]: `5px solid ${s.color || flagBlue}`, display: "flex", flexDirection: "column", gap: 10,
+                                    margin: 0, padding: 16, borderRadius: 12, backgroundColor: wash,
+                                    // Accent line: across the top on desktop, down the left side on phones (each side set on its own)
+                                    borderTop: isMobile ? `1px solid ${line}` : `5px solid ${s.color || flagBlue}`,
+                                    borderLeft: isMobile ? `5px solid ${s.color || flagBlue}` : `1px solid ${line}`,
+                                    borderRight: `1px solid ${line}`, borderBottom: `1px solid ${line}`,
+                                    display: "flex", flexDirection: "column", gap: 10,
                                     cursor: live ? "pointer" : "default",
                                 }}
                             >
@@ -456,14 +461,15 @@ export default function ArapahoeYoungRepublicans() {
                     {view === HOME && renderHome()}
                     {view === CALENDAR && renderCalendar()}
                     {view === GALLERY_TAB && renderGallery()}
+                    {view === BUDGET_TAB && <BudgetTab isMobile={isMobile} />}
                     {view === SOCIALS_TAB && renderSocials()}
-                    {/* <div style={{ display: "flex", justifyContent: "center", marginTop: 10 }}>
+                    <div style={{ display: "flex", justifyContent: "center", marginTop: 10 }}>
                         <OstrichButton
                             {...buttonProps("ghost", { fontSize: 13 })}
                             label="← Back to all projects"
                             onClick={() => router.push("/showcases/projects/menu")}
                         />
-                    </div> */}
+                    </div>
                 </div>
                 {renderLightbox()}
             </div>
