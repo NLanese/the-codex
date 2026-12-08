@@ -99,4 +99,10 @@ export const COUNTY_VIEW = {
         { label: "Arapahoe County, 2026 Adopted Budget", note: "All figures on this view", url: ADOPTED_BUDGET_URL },
         { label: "Arapahoe County Finance, Budget page", note: "Current and past budgets, and the 2027 Recommended Budget", url: "https://www.arapahoeco.gov/Your-County/County-Departments/Finance/Budget" },
     ],
+    glossary: [
+        { term: "All county funds", definition: "Every county account together: the General Fund plus funds set aside for specific purposes, like Social Services, Road & Bridge and the Open Space sales tax." },
+        { term: "Intergovernmental", definition: "Grants and payments to the county from the state and federal governments, and from other local governments (such as Centennial paying for Sheriff's Office patrols)." },
+        { term: "Transfers", definition: "Money the county moves from one of its own funds to another. It counts once as income and once as spending." },
+        { term: "Interfund revenue", definition: "Charges one county fund pays another for internal services, such as fleet or IT." },
+    ],
 }

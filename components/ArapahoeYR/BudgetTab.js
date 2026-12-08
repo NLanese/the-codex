@@ -81,17 +81,22 @@ function StackedBar({ label, total, segments, dark, light, height = 34 }) {
             <div style={{ position: "relative" }} onMouseLeave={() => setActive(null)}>
                 <div style={{ display: "flex", height, borderRadius: height, overflow: "hidden", backgroundColor: wash }}>
                     {pieces.map((p, i) => (
-                        <div
+                        <OstCard
                             key={p.label}
+                            noShadow
                             role="img"
                             aria-label={`${p.label}: ${money(p.amount)}`}
                             onMouseEnter={() => setActive(i)}
                             onClick={() => setActive(active === i ? null : i)}
                             style={{
-                                width: `${p.width}%`, height: "100%", backgroundColor: p.color, cursor: "pointer",
-                                boxShadow: i ? `inset 1px 0 0 ${white}` : "none",
-                                opacity: active === null || active === i ? 1 : 0.55, transition: "opacity 0.15s",
+                                width: `${p.width}%`, height: "100%", margin: 0, padding: 0, borderRadius: 0,
+                                backgroundColor: p.color, cursor: "pointer", flexShrink: 0,
+                                boxShadow: i ? `inset 1px 0 0 ${white}` : "none", transition: "background-color 0.15s",
                             }}
+                            // Ostrich darkens a clickable card on hover unless hoverStyle sets a colour: lighten instead,
+                            // and keep the piece full size when pressed (OstCard's default press shrinks it)
+                            hoverStyle={{ backgroundColor: mix(p.color, "#ffffff", 0.3) }}
+                            pressedStyle={{ transform: "scale(1)" }}
                         />
                     ))}
                 </div>
@@ -199,12 +204,30 @@ function BudgetView({ view, isMobile }) {
                 </Panel>
             </div>
 
-            {/* Sources */}
+            {/* Key terms */}
+            {view.glossary?.length > 0 && (
+                <Panel>
+                    <SectionHeading>Key terms</SectionHeading>
+                    <div style={{ display: "grid", gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))", gap: 12 }}>
+                        {view.glossary.map((g) => (
+                            <OstCard key={g.term} rounded noShadow style={{
+                                margin: 0, padding: "12px 14px", borderRadius: 10, backgroundColor: wash, cursor: "default",
+                                borderTop: `1px solid ${line}`, borderRight: `1px solid ${line}`, borderBottom: `1px solid ${line}`, borderLeft: `4px solid ${flagGold}`,
+                            }}>
+                                <div style={{ fontSize: 14, fontWeight: 800, color: flagBlue, marginBottom: 4 }}>{g.term}</div>
+                                <div style={{ fontSize: 13, lineHeight: 1.5, color: text }}>{g.definition}</div>
+                            </OstCard>
+                        ))}
+                    </div>
+                </Panel>
+            )}
+
+            {/* Sources (not a DefinitionList: its definitions render inside <p>, which can't hold the Open button) */}
             <Panel>
                 <SectionHeading>Sources</SectionHeading>
                 <div style={{ display: "grid", gap: 8 }}>
                     {view.sources.map((src) => (
-                        <div key={src.url} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                        <div key={src.url} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", borderTop: `1px solid ${line}`, paddingTop: 8 }}>
                             <div style={{ minWidth: 0 }}>
                                 <div style={{ fontSize: 14, fontWeight: 700, color: text }}>{src.label}</div>
                                 <div style={{ fontSize: 12, color: muted }}>{src.note}</div>

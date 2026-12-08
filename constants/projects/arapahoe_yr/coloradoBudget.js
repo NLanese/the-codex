@@ -158,4 +158,10 @@ export const STATE_VIEW = {
         detailsNote: `By department, from the Appropriations Report (total $17.46B; slightly more than the line above because it also counts appropriations that aren't subject to the reserve).`,
     } : b)),
     sources: BUDGET_SOURCES,
+    glossary: [
+        { term: "General Fund", definition: "The state's main operating account. About 95% of its money comes from income and sales taxes; federal money and fees mostly go to other funds." },
+        { term: "Appropriations", definition: "Money the legislature authorizes each department to spend in the fiscal year, set mainly in the annual Long Bill." },
+        { term: "TABOR refund", definition: "The Taxpayer's Bill of Rights (Colorado Constitution, Article X, Section 20) limits how much revenue the state may keep each year. Money above the limit is refunded to taxpayers." },
+        { term: "Transfers", definition: "General Fund money moved into other state funds, such as for transportation or capital construction projects." },
+    ],
 }

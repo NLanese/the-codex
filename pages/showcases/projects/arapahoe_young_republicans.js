@@ -8,7 +8,7 @@ import { useAtom } from "jotai";
 import { directoryDataState, tabBarState } from "../../../jotai/atoms";
 
 // Ostrich
-import { OstrichTheme, OstrichButton, OstCard, OstrichCalendar } from "@ostrich_development/ostrich-components";
+import { OstrichTheme, OstrichButton, OstCard, OstrichCalendar, OstrichTabBar } from "@ostrich_development/ostrich-components";
 
 // Hub
 import BudgetTab from "../../../components/ArapahoeYR/BudgetTab";
@@ -296,23 +296,21 @@ export default function ArapahoeYoungRepublicans() {
                     </div>
                 </div>
 
-                {/* Dots */}
+                {/* Photo picker: one small numbered tab per photo, the current one in flag red */}
                 {many && (
-                    <div style={{ display: "flex", justifyContent: "center", gap: 6, padding: "10px 0", backgroundColor: wash, flexWrap: "wrap" }}>
-                        {photos.map((ph, i) => (
-                            <OstrichButton
-                                key={ph.id || ph.src}
-                                aria-label={`Show photo ${i + 1}`}
-                                label=""
-                                hoverDarken={10}
-                                onClick={() => setSlide(i)}
-                                style={{
-                                    width: i === slide ? 22 : 10, height: 10, minHeight: 0, padding: 0, margin: 0, borderRadius: 10, boxShadow: "none",
-                                    backgroundColor: i === slide ? flagRed : "#c3cad9", border: "none", transition: "width 0.2s",
-                                }}
-                            />
-                        ))}
-                    </div>
+                    <OstrichTabBar
+                        noShadow
+                        value={String(slide + 1)}
+                        startingTabByIndex={0}
+                        tabs={photos.map((ph, i) => ({ title: String(i + 1), flex: "0 0 auto", onClick: () => setSlide(i) }))}
+                        style={{ margin: 0, padding: "8px 0", backgroundColor: wash, border: "none" }}
+                        tabListStyle={{ justifyContent: "center", gap: 6, flexWrap: "wrap" }}
+                        tabStyle={{ width: 28, height: 22, minHeight: 0, padding: 0, borderRadius: 11, border: "none", backgroundColor: "#d6dbe7", display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", cursor: "pointer" }}
+                        hoverTabStyle={{ backgroundColor: "#c3cad9" }}
+                        activeTabStyle={{ width: 40, backgroundColor: flagRed }}
+                        labelStyle={{ fontFamily: font, fontSize: 11, fontWeight: 800, color: muted, margin: 0, lineHeight: 1 }}
+                        activeLabelStyle={{ color: white }}
+                    />
                 )}
             </OstCard>
         )
@@ -411,6 +409,7 @@ export default function ArapahoeYoungRepublicans() {
                                 rounded
                                 noShadow
                                 onClick={live ? () => openLink(s.url) : undefined}
+                                hoverStyle={live ? { transform: "translateY(-2px)", boxShadow: "0 8px 18px rgba(0, 40, 104, 0.15)" } : undefined}
                                 style={{
                                     margin: 0, padding: 16, borderRadius: 12, backgroundColor: wash,
                                     // Accent line: across the top on desktop, down the left side on phones (each side set on its own)
@@ -418,7 +417,7 @@ export default function ArapahoeYoungRepublicans() {
                                     borderLeft: isMobile ? `5px solid ${s.color || flagBlue}` : `1px solid ${line}`,
                                     borderRight: `1px solid ${line}`, borderBottom: `1px solid ${line}`,
                                     display: "flex", flexDirection: "column", gap: 10,
-                                    cursor: live ? "pointer" : "default",
+                                    cursor: live ? "pointer" : "default", transition: "transform 0.15s, box-shadow 0.15s",
                                 }}
                             >
                                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -436,10 +435,11 @@ export default function ArapahoeYoungRepublicans() {
                                     </div>
                                 </div>
                                 <OstrichButton
-                                    {...buttonProps(live ? "blue" : "light", { width: "100%" })}
+                                    {...buttonProps("blue", { width: "100%" })}
+                                    disabledStyle={{ backgroundColor: "#c3cad9", border: "1px solid #c3cad9", cursor: "not-allowed", boxShadow: "none" }}
                                     label={live ? "Open" : "Not linked yet"}
                                     disabled={!live}
-                                    onClick={() => live && openLink(s.url)}
+                                    onClick={() => openLink(s.url)}
                                 />
                             </OstCard>
                         )
@@ -463,13 +463,13 @@ export default function ArapahoeYoungRepublicans() {
                     {view === GALLERY_TAB && renderGallery()}
                     {view === BUDGET_TAB && <BudgetTab isMobile={isMobile} />}
                     {view === SOCIALS_TAB && renderSocials()}
-                    <div style={{ display: "flex", justifyContent: "center", marginTop: 10 }}>
+                    {/* <div style={{ display: "flex", justifyContent: "center", marginTop: 10 }}>
                         <OstrichButton
                             {...buttonProps("ghost", { fontSize: 13 })}
                             label="← Back to all projects"
                             onClick={() => router.push("/showcases/projects/menu")}
                         />
-                    </div>
+                    </div> */}
                 </div>
                 {renderLightbox()}
             </div>
