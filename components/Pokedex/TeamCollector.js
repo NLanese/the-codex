@@ -5,7 +5,7 @@ import { defensiveMatchups } from "../../constants/projects/pokedex/typeChart";
 import { MOVE_TYPE_ORDER } from "./PokemonModal";
 import { displayName, spriteUrl, chosenAbility } from "../../constants/projects/pokedex/dexData";
 import { moveTypeWith } from "../../constants/projects/pokedex/damageCalc";
-import { natureLabel, NEUTRAL_NATURE } from "../../constants/projects/pokedex/statMath";
+import { NEUTRAL_NATURE } from "../../constants/projects/pokedex/statMath";
 import { TEAM_SIZE } from "../../constants/projects/pokedex/teams";
 import FormSwitcher from "./FormSwitcher";
 
@@ -151,7 +151,7 @@ function Member({ dex, member, onRemove, onOpen, onSwitch }) {
             <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 10, rowGap: 2, fontSize: 12.5, lineHeight: 1.4, fontFamily: font }}>
                 {row("Ability", ability?.name || "—")}
                 {row("Item", item?.name || "—")}
-                {row("Nature", natureLabel(build.nature || NEUTRAL_NATURE))}
+                {row("Nature", build.nature || NEUTRAL_NATURE)}
                 {row("Moves", moves.length ? moves.join(", ") : "—")}
             </div>
             {p && (
