@@ -6,6 +6,7 @@ const onGoing = (router) => [
     {title: "Nightreign Build Calculator", onClick: () => router.push("/showcases/projects/nightreign"), manualOnClick: true},
     {title: "Pokédex Explorer", onClick: () => router.push("/showcases/projects/pokedex"), manualOnClick: true},
     {title: "Warhammer 40k Army Tester", onClick: () => router.push("/showcases/projects/warhammer"), manualOnClick: true},
+    {title: "Arapahoe Young Republicans Hub", onClick: () => router.push("/showcases/projects/arapahoe_young_republicans"), manualOnClick: true},
     {title: "Dungeon Dash", onClick: () => router.push("/showcases/projects/dungeondash"), manualOnClick: true},
     {title: "Food Business Group", onClick: () => router.push("https://foodbusinessgroup.vercel.app/"), manualOnClick: true}
 

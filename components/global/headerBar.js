@@ -14,6 +14,7 @@ import { OstrichTabBar } from "@ostrich_development/ostrich-components";
 // Constants
 import { guestTabs, userTabs, basicsTabs, portfolioTabs } from "../../constants/tabBars";
 import useViewport from "../../constants/functions/useViewport";
+import { AYR_TAB_COLORS } from "../ArapahoeYR/ayrTheme";
 
 export const HeaderBar = ({
     // directory
@@ -147,6 +148,24 @@ export const HeaderBar = ({
             ]
         }
 
+        // Arapahoe Young Republicans Hub Tab Bar
+        else if (directory === "ArapahoeYR"){
+            return [
+                {
+                    title: "Home",
+                    onClick: (() => setActiveTabBar("Home"))
+                },
+                {
+                    title: "Calendar",
+                    onClick: (() => setActiveTabBar("Calendar"))
+                },
+                {
+                    title: "Socials",
+                    onClick: (() => setActiveTabBar("Socials"))
+                }
+            ]
+        }
+
         else if (directory === "foodbusinessgroup"){
             return null
         }
@@ -168,6 +187,13 @@ export const HeaderBar = ({
 //////////
 // MAIN //
 //////////
+
+    // Bar colours: the site's usual navy and lime, or the Colorado flag on the Arapahoe YR Hub
+    const barColors = directory === "ArapahoeYR"
+        ? AYR_TAB_COLORS
+        : { background: '#11013b', accent: 'lime', border: 'white' }
+    const barBg = barColors.background
+    const barAccent = barColors.accent
 
     function MAIN(){
         if (loading){
@@ -196,28 +222,28 @@ export const HeaderBar = ({
                     color: 'white', alignItems: 'center', 
                 }}
                 activeTitleStyle={
-                    {color: 'lime',  fontWeight: 700, fontSize: 18,}
+                    {color: barAccent,  fontWeight: 700, fontSize: 18,}
                 }
                 hoverTitleStyle={
-                    {color: 'lime',  fontWeight: 600, fontSize: 18,}
+                    {color: barAccent,  fontWeight: 600, fontSize: 18,}
                 }
         
                 tabStyle={{
-                    borderLeft: "1px solid white", borderRight: "1px solid white",
-                    backgroundColor: '#11013b', color: "#efefef",
+                    borderLeft: `1px solid ${barColors.border}`, borderRight: `1px solid ${barColors.border}`,
+                    backgroundColor: barBg, color: "#efefef",
                     borderRadius: 0, padding: 0,
                     // Phones: each tab only as wide as its name, and the bar swipes sideways
                     ...(isMobile ? {flex: '0 0 auto', width: 'auto', minWidth: 'max-content', padding: '0 16px'} : {}),
                 }}
-                tabListStyle={isMobile ? {overflowX: 'auto', flexWrap: 'nowrap', scrollbarWidth: 'none', backgroundColor: '#11013b'} : undefined}
+                tabListStyle={isMobile ? {overflowX: 'auto', flexWrap: 'nowrap', scrollbarWidth: 'none', backgroundColor: barBg} : undefined}
                 labelStyle={isMobile ? {whiteSpace: 'nowrap'} : undefined}
                 hoverTabStyle={{
-                    backgroundColor: '#11013b', 
-                    color: 'lime'
+                    backgroundColor: barBg, 
+                    color: barAccent
                 }}
                 activeTabStyle={{
-                    borderLeft: "3px solid lime", borderRight: "3px solid lime",
-                    color: 'lime', backgroundColor: '#11013b'
+                    borderLeft: `3px solid ${barAccent}`, borderRight: `3px solid ${barAccent}`,
+                    color: barAccent, backgroundColor: barBg
                 }}
 
                 drawerStyle={

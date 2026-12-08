@@ -90,6 +90,16 @@ export const PROJECTS = [
         route: "/showcases/projects/pokedex",
     },
     {
+        id: "arapahoe-yr",
+        group: "live",
+        title: "Arapahoe Young Republicans Hub",
+        image: `${ICONS}/ArapahoeYR.svg`, fit: "cover",
+        blurb: "A home base for the Arapahoe Young Republicans: upcoming events on a monthly calendar and links to the group's socials.",
+        tags: ["React"],
+        status: "beta",
+        route: "/showcases/projects/arapahoe_young_republicans",
+    },
+    {
         id: "candybox",
         group: "live",
         title: "Candy Box 3",
