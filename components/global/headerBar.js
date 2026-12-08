@@ -160,6 +160,10 @@ export const HeaderBar = ({
                     onClick: (() => setActiveTabBar("Calendar"))
                 },
                 {
+                    title: "Gallery",
+                    onClick: (() => setActiveTabBar("Gallery"))
+                },
+                {
                     title: "Socials",
                     onClick: (() => setActiveTabBar("Socials"))
                 }

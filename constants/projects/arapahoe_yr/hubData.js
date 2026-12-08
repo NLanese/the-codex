@@ -24,6 +24,17 @@ export const ORG = {
 export const EVENTS = [
 ]
 
+// Photos for the Gallery tab. Put the image files in public/assets/project_images/yrs/gallery/
+// and list them here in the order the carousel should show them.
+// Everything but src is optional; date is "YYYY-MM-DD".
+const GALLERY_DIR = "/assets/project_images/yrs/gallery"
+
+export const GALLERY = [
+    { id: "happy-hour-2026", src: `${GALLERY_DIR}/happy_hour_2026.png`, caption: "This is an example caption. I dont really know what to put for this but you get the idea, a picture and a caption" },
+    { id: "capital-2026", src: `${GALLERY_DIR}/capital_2026.png`, caption: "This is also an example caption. cool pictures" },
+    { id: "xmas-2025", src: `${GALLERY_DIR}/xmas_2025.png`, caption: "This is a festive example caption. Christmas tree." },
+]
+
 // Accounts for the Socials tab. Leave url empty and the card shows "Coming soon".
 export const SOCIALS = [
     { id: "instagram", platform: "Instagram", handle: "arapahoeyr", url: "https://www.instagram.com/arapahoeyr/", color: "#E1306C" },

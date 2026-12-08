@@ -1,6 +1,7 @@
 // React + Next
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
+import ReactModal from "react-modal";
 
 // Jotai
 import { useAtom } from "jotai";
@@ -11,15 +12,18 @@ import { OstrichTheme, OstrichButton, OstCard, OstrichCalendar } from "@ostrich_
 
 // Hub
 import useViewport from "../../../constants/functions/useViewport";
-import { ORG, EVENTS, SOCIALS } from "../../../constants/projects/arapahoe_yr/hubData";
+import { ORG, EVENTS, SOCIALS, GALLERY } from "../../../constants/projects/arapahoe_yr/hubData";
 import {
     AYR_THEME, flagBlue, flagBlueDeep, flagRed, flagGold, white, text, muted, line, wash, font,
-    buttonProps, Panel, ColoradoMark, FlagStripe, SectionHeading,
+    buttonProps, Panel, FlagStripe, SectionHeading,
 } from "../../../components/ArapahoeYR/ayrTheme";
 
 // Header tab titles (components/global/headerBar.js)
+const LOGO = "/assets/project_images/yrs/main_logo.jpeg"
+
 const HOME = "Home"
 const CALENDAR = "Calendar"
+const GALLERY_TAB = "Gallery"
 const SOCIALS_TAB = "Socials"
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
@@ -115,7 +119,38 @@ export default function ArapahoeYoungRepublicans() {
     // The day picked on the calendar (only days with events can be clicked)
     const [picked, setPicked] = useState(null)
 
-    const view = [HOME, CALENDAR, SOCIALS_TAB].includes(currentTab) ? currentTab : HOME
+    const view = [HOME, CALENDAR, GALLERY_TAB, SOCIALS_TAB].includes(currentTab) ? currentTab : HOME
+
+    // Gallery: which photo is open full size (index into photos), or null
+    const photos = useMemo(() => GALLERY.filter((p) => p && p.src), [GALLERY])
+    const [openPhoto, setOpenPhoto] = useState(null)
+    useEffect(() => {
+        if (document.getElementById("__next")) ReactModal.setAppElement("#__next")
+    }, [])
+    // Carousel: current slide, paused while the mouse is over it or a photo is open
+    // `slide` is always wrapped into 0..photos.length-1, so it loops and can never run past the end
+    const wrap = (i) => (photos.length ? ((i % photos.length) + photos.length) % photos.length : 0)
+    const [rawSlide, setSlide] = useState(0)
+    const slide = wrap(rawSlide)
+    const [paused, setPaused] = useState(false)
+    const stepSlide = (by) => setSlide((i) => wrap(wrap(i) + by))
+    useEffect(() => {
+        if (view !== GALLERY_TAB || photos.length < 2 || paused || openPhoto !== null) return
+        const timer = setInterval(() => stepSlide(1), 5000)
+        return () => clearInterval(timer)
+    }, [view, photos.length, paused, openPhoto, slide])
+
+    const stepPhoto = (by) => setOpenPhoto((i) => (i === null ? i : wrap(wrap(i) + by)))
+    useEffect(() => {
+        if (openPhoto === null) return
+        const onKey = (e) => {
+            if (e.key === "ArrowLeft") stepPhoto(-1)
+            if (e.key === "ArrowRight") stepPhoto(1)
+        }
+        window.addEventListener("keydown", onKey)
+        return () => window.removeEventListener("keydown", onKey)
+    }, [openPhoto, photos.length])
+
 
     ////////////////
     // Renderings //
@@ -128,7 +163,9 @@ export default function ArapahoeYoungRepublicans() {
                     background: `linear-gradient(180deg, ${flagBlue} 0 33.3%, ${white} 33.3% 66.6%, ${flagBlue} 66.6% 100%)`,
                     display: "flex", alignItems: "center", justifyContent: "center", padding: isMobile ? "18px 0" : "26px 0",
                 }}>
-                    <ColoradoMark size={isMobile ? 90 : 120} />
+                    <OstCard rounded noShadow style={{ margin: 0, padding: isMobile ? 6 : 8, borderRadius: 12, backgroundColor: white, boxShadow: "0 6px 18px rgba(0, 26, 69, 0.35)", cursor: "default", lineHeight: 0 }}>
+                        <img src={LOGO} alt={`${ORG.name} logo`} style={{ display: "block", width: isMobile ? 150 : 212, height: "auto" }} />
+                    </OstCard>
                 </div>
                 <div style={{ backgroundColor: flagBlueDeep, color: white, padding: isMobile ? "18px 18px 20px" : "22px 28px 24px" }}>
                     <div style={{ color: flagGold, fontSize: 13, fontWeight: 800, letterSpacing: 1, textTransform: "uppercase" }}>Arapahoe County, Colorado</div>
@@ -214,6 +251,151 @@ export default function ArapahoeYoungRepublicans() {
         )
     }
 
+    // One photo at a time: caption on the left, photo on the right (stacked on phones)
+    function renderCarousel() {
+        const p = photos[slide] || photos[0]
+        const many = photos.length > 1
+        return (
+            <OstCard
+                rounded
+                noShadow
+                onMouseEnter={() => setPaused(true)}
+                onMouseLeave={() => setPaused(false)}
+                style={{ margin: 0, padding: 0, overflow: "hidden", borderRadius: 14, border: `1px solid ${line}`, backgroundColor: white, cursor: "default" }}
+            >
+                <div style={{ display: "grid", gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "minmax(0, 1fr) minmax(0, 2fr)", minHeight: isMobile ? 0 : 380 }}>
+                    {/* Caption */}
+                    <div style={{
+                        order: isMobile ? 2 : 1, backgroundColor: flagBlue, color: white, padding: isMobile ? "16px 18px" : "28px 26px",
+                        display: "flex", flexDirection: "column", justifyContent: "center", gap: 8, borderLeft: isMobile ? "none" : `6px solid ${flagRed}`,
+                    }}>
+                        <div style={{ color: flagGold, fontSize: 12, fontWeight: 800, letterSpacing: 1.2, textTransform: "uppercase" }}>
+                            Photo {slide + 1} of {photos.length}
+                        </div>
+                        <div style={{ fontSize: isMobile ? 18 : 22, fontWeight: 800, lineHeight: 1.3 }}>{p.caption || ORG.name}</div>
+                        {p.date && <div style={{ fontSize: 14, opacity: 0.85 }}>{longDate(p.date)}</div>}
+                        {many && (
+                            <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                                <OstrichButton {...buttonProps("light", { padding: "6px 12px" })} label="‹ Prev" onClick={() => stepSlide(-1)} />
+                                <OstrichButton {...buttonProps("gold", { padding: "6px 12px" })} label="Next ›" onClick={() => stepSlide(1)} />
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Photo */}
+                    <div style={{ order: isMobile ? 1 : 2, backgroundColor: flagBlueDeep, display: "flex", alignItems: "center", justifyContent: "center", minHeight: isMobile ? 220 : 380 }}>
+                        <img
+                            key={p.src}
+                            src={p.src}
+                            alt={p.caption || "Arapahoe Young Republicans photo"}
+                            onClick={() => setOpenPhoto(slide)}
+                            style={{ width: "100%", height: isMobile ? 240 : 380, objectFit: "contain", display: "block", cursor: "zoom-in" }}
+                        />
+                    </div>
+                </div>
+
+                {/* Dots */}
+                {many && (
+                    <div style={{ display: "flex", justifyContent: "center", gap: 6, padding: "10px 0", backgroundColor: wash, flexWrap: "wrap" }}>
+                        {photos.map((ph, i) => (
+                            <OstrichButton
+                                key={ph.id || ph.src}
+                                aria-label={`Show photo ${i + 1}`}
+                                label=""
+                                hoverDarken={10}
+                                onClick={() => setSlide(i)}
+                                style={{
+                                    width: i === slide ? 22 : 10, height: 10, minHeight: 0, padding: 0, margin: 0, borderRadius: 10, boxShadow: "none",
+                                    backgroundColor: i === slide ? flagRed : "#c3cad9", border: "none", transition: "width 0.2s",
+                                }}
+                            />
+                        ))}
+                    </div>
+                )}
+            </OstCard>
+        )
+    }
+
+    function renderGallery() {
+        if (!photos.length) {
+            return (
+                <Panel>
+                    <SectionHeading>Photo gallery</SectionHeading>
+                    <EmptyNote>No photos yet. Check back after our next event.</EmptyNote>
+                </Panel>
+            )
+        }
+        return (
+            <>
+                {renderCarousel()}
+                <Panel>
+                    <SectionHeading>All photos</SectionHeading>
+                    <div style={{ display: "grid", gridTemplateColumns: `repeat(${isMobile ? 2 : 4}, minmax(0, 1fr))`, gap: isMobile ? 8 : 14 }}>
+                        {photos.map((p, i) => (
+                            <OstCard
+                                key={p.id || p.src}
+                                rounded
+                                noShadow
+                                onClick={() => setOpenPhoto(i)}
+                                hoverStyle={{ transform: "translateY(-2px)", boxShadow: "0 8px 18px rgba(0, 40, 104, 0.18)" }}
+                                style={{ margin: 0, padding: 0, overflow: "hidden", borderRadius: 12, border: `1px solid ${line}`, backgroundColor: white, cursor: "pointer", transition: "transform 0.15s, box-shadow 0.15s" }}
+                            >
+                                <div style={{ aspectRatio: "1 / 1", backgroundColor: wash, overflow: "hidden" }}>
+                                    <img src={p.src} alt={p.caption || "Arapahoe Young Republicans photo"} loading="lazy"
+                                        style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                                </div>
+                            </OstCard>
+                        ))}
+                    </div>
+                </Panel>
+            </>
+        )
+    }
+
+    // Full-size photo with previous / next (arrow keys work too)
+    function renderLightbox() {
+        const p = openPhoto === null || !photos.length ? null : photos[wrap(openPhoto)]
+        return (
+            <ReactModal
+                isOpen={Boolean(p)}
+                onRequestClose={() => setOpenPhoto(null)}
+                style={{
+                    overlay: { zIndex: 50, backgroundColor: "rgba(0, 16, 45, 0.88)" },
+                    content: {
+                        inset: isMobile ? "60px 8px auto" : "70px 6% auto", padding: 0, border: "none", background: "transparent",
+                        overflow: "visible", display: "flex", flexDirection: "column", alignItems: "center", gap: 12, fontFamily: font,
+                    },
+                }}
+            >
+                {p && (
+                    <>
+                        <div style={{ display: "flex", flexDirection: isMobile ? "column-reverse" : "row", alignItems: "stretch", maxWidth: "100%", borderRadius: 14, overflow: "hidden", boxShadow: "0 12px 40px rgba(0,0,0,0.5)" }}>
+                            <div style={{
+                                backgroundColor: flagBlue, color: white, padding: isMobile ? "14px 16px" : "24px 22px", width: isMobile ? "auto" : 260,
+                                display: "flex", flexDirection: "column", justifyContent: "center", gap: 6, borderLeft: isMobile ? "none" : `6px solid ${flagRed}`, boxSizing: "border-box",
+                            }}>
+                                <div style={{ color: flagGold, fontSize: 12, fontWeight: 800, letterSpacing: 1.2, textTransform: "uppercase" }}>
+                                    Photo {wrap(openPhoto) + 1} of {photos.length}
+                                </div>
+                                <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.3 }}>{p.caption || ORG.name}</div>
+                                {p.date && <div style={{ fontSize: 14, opacity: 0.85 }}>{longDate(p.date)}</div>}
+                            </div>
+                            <div style={{ backgroundColor: flagBlueDeep, display: "flex", alignItems: "center", justifyContent: "center", minWidth: 0 }}>
+                                <img src={p.src} alt={p.caption || "Arapahoe Young Republicans photo"}
+                                    style={{ maxWidth: isMobile ? "100%" : "calc(88vw - 260px)", maxHeight: "72vh", display: "block" }} />
+                            </div>
+                        </div>
+                        <div style={{ display: "flex", gap: 8 }}>
+                            {photos.length > 1 && <OstrichButton {...buttonProps("light")} label="‹ Previous" onClick={() => stepPhoto(-1)} />}
+                            <OstrichButton {...buttonProps("gold")} label="Close" onClick={() => setOpenPhoto(null)} />
+                            {photos.length > 1 && <OstrichButton {...buttonProps("light")} label="Next ›" onClick={() => stepPhoto(1)} />}
+                        </div>
+                    </>
+                )}
+            </ReactModal>
+        )
+    }
+
     function renderSocials() {
         return (
             <Panel>
@@ -272,6 +454,7 @@ export default function ArapahoeYoungRepublicans() {
                     {renderHero()}
                     {view === HOME && renderHome()}
                     {view === CALENDAR && renderCalendar()}
+                    {view === GALLERY_TAB && renderGallery()}
                     {view === SOCIALS_TAB && renderSocials()}
                     <div style={{ display: "flex", justifyContent: "center", marginTop: 10 }}>
                         <OstrichButton
@@ -281,6 +464,7 @@ export default function ArapahoeYoungRepublicans() {
                         />
                     </div>
                 </div>
+                {renderLightbox()}
             </div>
         </OstrichTheme>
     )
