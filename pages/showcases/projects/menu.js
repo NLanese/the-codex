@@ -59,7 +59,7 @@ export default function ProjectsMenu() {
                 title={group.title}
                 subtitle={group.subtitle}
             >
-                <CardGrid>
+                <CardGrid min={240}>
                     {projects.map((p) => (
                         <ProjectCard
                             key={p.id}

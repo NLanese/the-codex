@@ -411,7 +411,8 @@ export default function ArapahoeYoungRepublicans() {
                                 onClick={live ? () => openLink(s.url) : undefined}
                                 style={{
                                     margin: 0, padding: 16, borderRadius: 12, backgroundColor: wash, border: `1px solid ${line}`,
-                                    borderTop: `5px solid ${s.color || flagBlue}`, display: "flex", flexDirection: "column", gap: 10,
+                                    // Accent line: across the top on desktop, down the left side on phones
+                                    [isMobile ? "borderLeft" : "borderTop"]: `5px solid ${s.color || flagBlue}`, display: "flex", flexDirection: "column", gap: 10,
                                     cursor: live ? "pointer" : "default",
                                 }}
                             >
