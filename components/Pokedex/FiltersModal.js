@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import ReactModal from "react-modal";
+import useScrollLock from "./useScrollLock";
 import {
     OstrichTabBar, OstrichButton, FormMultipleChoice, FormText,
 } from "@ostrich_development/ostrich-components";
@@ -328,17 +329,21 @@ export default function FiltersModal({ isOpen, onClose, dex, filters, setFilters
     // Main Return //
     /////////////////
 
+    // Keep the page behind still while this is open
+    useScrollLock(isOpen)
+
     return (
         <ReactModal
             isOpen={isOpen}
             onRequestClose={onClose}
             shouldCloseOnOverlayClick={true}
             style={{
-                overlay: { zIndex: 9999, backgroundColor: "rgba(17, 1, 59, 0.75)" },
+                overlay: { zIndex: 9999, backgroundColor: "rgba(17, 1, 59, 0.75)", overscrollBehavior: "contain" },
                 content: {
                     inset: isMobile ? "4% 3%" : "6% 16%", padding: isMobile ? 12 : 22,
                     backgroundColor: wash, border: `1px solid ${line}`, borderRadius: 16,
                     display: "flex", flexDirection: "column", fontFamily: font, color: text,
+                    overscrollBehavior: "contain",
                 },
             }}
         >
@@ -358,7 +363,7 @@ export default function FiltersModal({ isOpen, onClose, dex, filters, setFilters
                 />
             </div>
 
-            <div key={`${section}-${resetKey}`} style={{ overflowY: "auto", overflowX: "hidden", flex: 1, minHeight: 0, paddingRight: 4 }}>
+            <div key={`${section}-${resetKey}`} style={{ overflowY: "auto", overflowX: "hidden", flex: 1, minHeight: 0, paddingRight: 4, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}>
                 {body()}
             </div>
 

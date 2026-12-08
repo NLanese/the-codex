@@ -126,37 +126,39 @@ function Member({ dex, member, onRemove, onOpen, onSwitch }) {
             aria-label={p ? `Open ${displayName(p)}` : undefined}
             onClick={() => p && onOpen()}
             onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && p && onOpen()}
-            style={{ display: "flex", gap: 10, padding: 10, borderRadius: 10, border: `1px solid ${line}`, backgroundColor: card, alignItems: "flex-start", cursor: p ? "pointer" : "default" }}
+            style={{ display: "flex", flexDirection: "column", gap: 8, padding: 10, borderRadius: 10, border: `1px solid ${line}`, backgroundColor: card, cursor: p ? "pointer" : "default" }}
         >
-            {p && <img src={spriteUrl(p)} alt="" width={56} height={56} loading="lazy" style={{ imageRendering: "pixelated", flexShrink: 0 }} />}
-            <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            {/* Top: sprite, name and types, remove */}
+            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                {p && <img src={spriteUrl(p)} alt="" width={56} height={56} loading="lazy" style={{ imageRendering: "pixelated", flexShrink: 0 }} />}
+                <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
                     <span style={{ fontWeight: 700, fontSize: 15, color: text }}>
                         {p ? displayName(p) : member.slug}
                     </span>
                     {p && <Types types={p.types} small />}
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 10, rowGap: 2, fontSize: 12.5, lineHeight: 1.4, marginTop: 6, fontFamily: font }}>
-                    {row("Ability", ability?.name || "—")}
-                    {row("Item", item?.name || "—")}
-                    {row("Nature", natureLabel(build.nature || NEUTRAL_NATURE))}
-                    {row("Moves", moves.length ? moves.join(", ") : "—")}
-                </div>
                 {/* The form dropdown and remove button work on their own without opening the card */}
-                {p && (
-                    <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} style={{ cursor: "default" }}>
-                        <FormSwitcher dex={dex} pokemon={p} onSwitch={onSwitch} style={{ marginTop: 8 }} />
-                    </div>
-                )}
+                <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} style={{ alignSelf: "flex-start" }}>
+                    <OstrichButton
+                        {...buttonProps("ghost", { padding: "0 6px", fontSize: 15 })}
+                        label="×"
+                        aria-label={`Remove ${p ? displayName(p) : member.slug} from the team`}
+                        onClick={onRemove}
+                    />
+                </span>
             </div>
-            <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                <OstrichButton
-                    {...buttonProps("ghost", { padding: "0 6px", fontSize: 15 })}
-                    label="×"
-                    aria-label={`Remove ${p ? displayName(p) : member.slug} from the team`}
-                    onClick={onRemove}
-                />
-            </span>
+            {/* Below: the build, across the card's full width */}
+            <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 10, rowGap: 2, fontSize: 12.5, lineHeight: 1.4, fontFamily: font }}>
+                {row("Ability", ability?.name || "—")}
+                {row("Item", item?.name || "—")}
+                {row("Nature", natureLabel(build.nature || NEUTRAL_NATURE))}
+                {row("Moves", moves.length ? moves.join(", ") : "—")}
+            </div>
+            {p && (
+                <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} style={{ cursor: "default" }}>
+                    <FormSwitcher dex={dex} pokemon={p} onSwitch={onSwitch} />
+                </div>
+            )}
         </div>
     )
 }

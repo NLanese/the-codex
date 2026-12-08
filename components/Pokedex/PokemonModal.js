@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import ReactModal from "react-modal";
+import useScrollLock from "./useScrollLock";
 import { OstrichButton, OstrichTabBar, FormText, OstrichSelectionBox, OstrichDropDown } from "@ostrich_development/ostrich-components";
 
 import StatPlanner, { NaturePicker } from "./StatPlanner";
@@ -629,17 +630,21 @@ export default function PokemonModal({
 
     const columns = `repeat(${Math.max(list.length, 1)}, minmax(${(isMobile ? 280 : 300) + COLUMN_GAP}px, 1fr))`
 
+    // Keep the page behind still while this is open
+    useScrollLock(isOpen)
+
     return (
         <ReactModal
             isOpen={isOpen}
             onRequestClose={onClose}
             shouldCloseOnOverlayClick={true}
             style={{
-                overlay: { zIndex: 9999, backgroundColor: "rgba(17, 1, 59, 0.75)" },
+                overlay: { zIndex: 9999, backgroundColor: "rgba(17, 1, 59, 0.75)", overscrollBehavior: "contain" },
                 content: {
                     inset: isMobile ? "3% 2%" : "4% 5%", padding: isMobile ? 12 : 20,
                     backgroundColor: wash, border: `1px solid ${line}`, borderRadius: 16,
                     display: "flex", flexDirection: "column", fontFamily: font, color: text,
+                    overscrollBehavior: "contain",
                 },
             }}
         >
@@ -668,7 +673,7 @@ export default function PokemonModal({
             )}
 
             {/* Columns */}
-            <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+            <div style={{ flex: 1, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}>
                 <div style={{ display: "grid", gridTemplateColumns: columns, columnGap: 0, alignItems: "start", paddingBottom: 10 }}>
 
                     {/* Header per Pokémon */}
