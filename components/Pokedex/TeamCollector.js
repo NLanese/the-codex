@@ -4,7 +4,7 @@ import { buttonProps, cardStyle, SectionHeading, SectionLabel, Types, TypeBadge,
 import { defensiveMatchups } from "../../constants/projects/pokedex/typeChart";
 import { MOVE_TYPE_ORDER } from "./PokemonModal";
 import { displayName, spriteUrl, chosenAbility } from "../../constants/projects/pokedex/dexData";
-import { moveTypeWith } from "../../constants/projects/pokedex/damageCalc";
+import { moveTypeWith, defensiveMatchupsWith } from "../../constants/projects/pokedex/damageCalc";
 import { NEUTRAL_NATURE } from "../../constants/projects/pokedex/statMath";
 import { TEAM_SIZE, MAX_TEAM_NAME } from "../../constants/projects/pokedex/teams";
 import FormSwitcher from "./FormSwitcher";
@@ -125,13 +125,14 @@ function TypeCountGrid({ title, tone, countFor }) {
     )
 }
 
-// Weaknesses: members each attacking type hits super effectively.
+// Weaknesses: members each attacking type hits super effectively, after their abilities (Levitate, Thick Fat...).
 // Coverage: members with a learned damaging move that's super effective on each type (after abilities like Liquid Voice).
 function TeamAnalysis({ dex, members }) {
     const team = members.map((m) => ({ p: dex.bySlug.get(m.slug), build: m.build || {} })).filter((x) => x.p)
-    const defending = team.map(({ p }) => defensiveMatchups(p.types))
+    const abilityOf = ({ p, build }) => dex.abilities[chosenAbility(p, dex, build)]?.slug
+    const defending = team.map((x) => defensiveMatchupsWith(x.p.types, abilityOf(x)))
     const attackTypes = team.map(({ p, build }) => {
-        const ability = dex.abilities[chosenAbility(p, dex, build)]?.slug
+        const ability = abilityOf({ p, build })
         const types = (build.moves || [])
             .map((slug) => dex.moves.find((m) => m.slug === slug))
             .filter((m) => m && m.cat !== "status" && m.power)

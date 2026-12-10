@@ -64,6 +64,30 @@ const IMMUNITIES = {
     soundproof: (m) => m.tags.includes("sound"),
 }
 
+// Abilities that change how much a whole type hurts (beyond outright immunities), as a multiplier
+const TYPE_DAMAGE = {
+    thickfat: { fire: 0.5, ice: 0.5 },
+    heatproof: { fire: 0.5 },
+    waterbubble: { fire: 0.5 },
+    purifyingsalt: { ghost: 0.5 },
+    dryskin: { fire: 1.25 },
+    fluffy: { fire: 2 },
+}
+
+// Type matchups for a Pokémon once its ability is counted: Levitate makes Ground 0,
+// Thick Fat halves Fire and Ice, Wonder Guard leaves only super effective hits, etc.
+// defensiveMatchupsWith(["fire", "psychic"], "levitate").ground -> 0
+export function defensiveMatchupsWith(types, abilitySlug) {
+    const ability = id(abilitySlug || "")
+    const chart = defensiveMatchups(types)
+    for (const type of Object.keys(chart)) {
+        const move = { type, tags: [] }
+        if (IMMUNITIES[ability]?.(move) || (ability === "wonderguard" && chart[type] <= 1)) chart[type] = 0
+        else chart[type] *= TYPE_DAMAGE[ability]?.[type] ?? 1
+    }
+    return chart
+}
+
 // Attacker ability: move power
 function abilityPower(ability, m, power) {
     switch (ability) {
