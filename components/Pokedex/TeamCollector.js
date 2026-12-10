@@ -1,31 +1,34 @@
-import React from "react";
-import { OstrichButton } from "@ostrich_development/ostrich-components";
+import React, { useState } from "react";
+import { OstrichButton, FormText } from "@ostrich_development/ostrich-components";
 import { buttonProps, cardStyle, SectionHeading, SectionLabel, Types, TypeBadge, card, line, muted, text, font } from "./pokedexTheme";
 import { defensiveMatchups } from "../../constants/projects/pokedex/typeChart";
 import { MOVE_TYPE_ORDER } from "./PokemonModal";
 import { displayName, spriteUrl, chosenAbility } from "../../constants/projects/pokedex/dexData";
 import { moveTypeWith } from "../../constants/projects/pokedex/damageCalc";
 import { NEUTRAL_NATURE } from "../../constants/projects/pokedex/statMath";
-import { TEAM_SIZE } from "../../constants/projects/pokedex/teams";
+import { TEAM_SIZE, MAX_TEAM_NAME } from "../../constants/projects/pokedex/teams";
 import FormSwitcher from "./FormSwitcher";
 
 // The Team Collector tab: every saved team, each with its members.
 // onDeleteTeam(teamId)   onRemoveMember(teamId, memberIndex)   onOpen(teamId, memberId) opens that member's build
 // onSwitchForm(teamId, memberIndex, newSlug)
-export default function TeamCollector({ dex, teams, onDeleteTeam, onRemoveMember, onOpen, onSwitchForm }) {
+export default function TeamCollector({ dex, teams, onCreateTeam, onRenameTeam, onDeleteTeam, onRemoveMember, onOpen, onSwitchForm }) {
+    const newTeam = <OstrichButton {...buttonProps("dark")} label="New team" onClick={onCreateTeam} />
     if (!teams.length) {
         return (
-            <div style={{ ...cardStyle, padding: 30, textAlign: "center", color: muted, fontSize: 15 }}>
+            <div style={{ ...cardStyle, padding: 30, display: "flex", flexDirection: "column", alignItems: "center", gap: 14, color: muted, fontSize: 15 }}>
                 No teams yet.
+                {newTeam}
             </div>
         )
     }
     return (
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>{newTeam}</div>
             {teams.map((team) => (
                 <div key={team.id} style={{ ...cardStyle, padding: 18 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
-                        <SectionHeading>{team.name}</SectionHeading>
+                        <TeamName name={team.name} onRename={(name) => onRenameTeam(team.id, name)} />
                         <span style={{ fontSize: 13, color: muted }}>{team.members.length}/{TEAM_SIZE}</span>
                         <span style={{ flex: 1 }} />
                         <OstrichButton {...buttonProps("light", { padding: "5px 12px", fontSize: 13 })} label="Delete team" aria-label={`Delete ${team.name}`} onClick={() => onDeleteTeam(team.id)} />
@@ -48,6 +51,43 @@ export default function TeamCollector({ dex, teams, onDeleteTeam, onRemoveMember
                 </div>
             ))}
         </div>
+    )
+}
+
+// A team's name, with a Rename button that swaps it for a text box (Enter or Save keeps it, Cancel drops it)
+function TeamName({ name, onRename }) {
+    const [draft, setDraft] = useState(null)   // null while not renaming
+    const small = buttonProps("light", { padding: "5px 12px", fontSize: 13 })
+    if (draft === null) {
+        return (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                <SectionHeading>{name}</SectionHeading>
+                <OstrichButton {...small} label="Rename" aria-label={`Rename ${name}`} onClick={() => setDraft(name)} />
+            </span>
+        )
+    }
+    const save = () => {
+        onRename(draft)
+        setDraft(null)
+    }
+    return (
+        <form
+            onSubmit={(e) => { e.preventDefault(); save() }}
+            onKeyDown={(e) => e.key === "Escape" && setDraft(null)}
+            style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}
+        >
+            <span style={{ width: 220 }}>
+                <FormText
+                    fieldObj={{ id: "teamName", type: "text", placeholder: "Team name", required: false }}
+                    currentValue={draft}
+                    onChange={(u) => setDraft(String(u.value ?? "").slice(0, MAX_TEAM_NAME))}
+                    style={{ boxShadow: "none", border: "none", padding: 0, margin: 0, backgroundColor: "transparent", width: "100%" }}
+                    inputStyle={{ fontFamily: font, fontSize: 15, fontWeight: 700, border: `1px solid ${line}`, borderRadius: 8, padding: "6px 10px", width: "100%", boxSizing: "border-box", backgroundColor: card, color: text }}
+                />
+            </span>
+            <OstrichButton {...buttonProps("dark", { padding: "5px 12px", fontSize: 13 })} label="Save" onClick={save} />
+            <OstrichButton {...small} label="Cancel" onClick={() => setDraft(null)} />
+        </form>
     )
 }
 

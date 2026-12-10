@@ -9,18 +9,25 @@
 
 export const TEAM_SIZE = 6
 
-// The team "Add to Team" adds to: the newest one, while it still has room
-export function currentTeam(teams) {
-    const last = teams[teams.length - 1]
-    return last && last.members.length < TEAM_SIZE ? last : null
-}
+// Teams a Pokémon (this exact form) can still join: room left and not already on it
+export const teamsWithRoomFor = (teams, slug) =>
+    teams.filter((t) => t.members.length < TEAM_SIZE && !t.members.some((m) => m.slug === slug))
 
 const nextId = (list) => Math.max(0, ...list.map((x) => x.id || 0)) + 1
 const copy = (build) => JSON.parse(JSON.stringify(build || {}))
 
+// A new team, with one Pokémon in it or (no slug) empty
 export function createTeam(teams, slug, build) {
     const id = nextId(teams)
-    return [...teams, { id, name: `Team ${id}`, members: [{ id: 1, slug, build: copy(build) }] }]
+    return [...teams, { id, name: `Team ${id}`, members: slug ? [{ id: 1, slug, build: copy(build) }] : [] }]
+}
+
+export const MAX_TEAM_NAME = 40
+
+// A blank name goes back to the default "Team <id>"
+export function renameTeam(teams, teamId, name) {
+    const clean = String(name || "").replace(/\s+/g, " ").trim().slice(0, MAX_TEAM_NAME)
+    return teams.map((t) => (t.id === teamId ? { ...t, name: clean || `Team ${t.id}` } : t))
 }
 
 export function addToTeam(teams, teamId, slug, build) {
@@ -63,7 +70,7 @@ export function cleanTeams(saved) {
             let next = nextId(members.filter((m) => typeof m.id === "number"))
             return {
                 id: t.id,
-                name: typeof t.name === "string" ? t.name : `Team ${t.id}`,
+                name: typeof t.name === "string" && t.name.trim() ? t.name.slice(0, MAX_TEAM_NAME) : `Team ${t.id}`,
                 members: members.map((m) => (typeof m.id === "number" ? m : { ...m, id: next++ })),
             }
         })

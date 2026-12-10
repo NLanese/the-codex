@@ -22,7 +22,7 @@ import FiltersModal from "../../../components/Pokedex/FiltersModal";
 import PokemonTable from "../../../components/Pokedex/PokemonTable";
 import PokemonModal, { MAX_OPEN } from "../../../components/Pokedex/PokemonModal";
 import TeamCollector from "../../../components/Pokedex/TeamCollector";
-import { cleanTeams, removeFromTeam, deleteTeam, switchMemberForm, findMember, setMemberBuild } from "../../../constants/projects/pokedex/teams";
+import { cleanTeams, createTeam, renameTeam, removeFromTeam, deleteTeam, switchMemberForm, findMember, setMemberBuild } from "../../../constants/projects/pokedex/teams";
 import {
     POKEDEX_THEME, buttonProps, cardStyle, ink, lime, muted, text, line, wash, card, font,
 } from "../../../components/Pokedex/pokedexTheme";
@@ -422,6 +422,8 @@ export default function Pokedex() {
                     <TeamCollector
                         dex={dex}
                         teams={teams}
+                        onCreateTeam={() => setTeams((all) => createTeam(all))}
+                        onRenameTeam={(id, name) => setTeams((all) => renameTeam(all, id, name))}
                         onDeleteTeam={(id) => setTeams((all) => deleteTeam(all, id))}
                         onRemoveMember={(id, i) => setTeams((all) => removeFromTeam(all, id, i))}
                         onSwitchForm={(id, i, slug) => setTeams((all) => switchMemberForm(all, id, i, slug))}

@@ -5,7 +5,7 @@ import { OstrichButton, OstrichTabBar, FormText, OstrichSelectionBox, OstrichDro
 
 import StatPlanner, { NaturePicker } from "./StatPlanner";
 import ItemPicker from "./ItemPicker";
-import FormSwitcher from "./FormSwitcher";
+import FormSwitcher, { MenuDropDown } from "./FormSwitcher";
 import {
     buttonProps, tabBarProps, Types, TypeBadge, StatBar, SectionHeading, SectionLabel,
     ink, lime, limeDeep, muted, text, line, wash, card, boost, cut, font, STAT_COLORS,
@@ -16,7 +16,7 @@ import {
 } from "../../constants/projects/pokedex/dexData";
 import { defensiveMatchups, multiplierLabel } from "../../constants/projects/pokedex/typeChart";
 import { damageSummary, WEATHERS, COUNTED_MOVES, parseCount } from "../../constants/projects/pokedex/damageCalc";
-import { TEAM_SIZE, currentTeam, createTeam, addToTeam } from "../../constants/projects/pokedex/teams";
+import { TEAM_SIZE, teamsWithRoomFor, createTeam, addToTeam } from "../../constants/projects/pokedex/teams";
 import {
     STAT_LABELS, NEUTRAL_NATURE, naturedStats, championsMaxStats, championsStats, getNature,
 } from "../../constants/projects/pokedex/statMath";
@@ -956,29 +956,35 @@ export default function PokemonModal({
                         ))}
                     </Section>
 
-                    {/* Teams: add to the newest team while it has room, otherwise start a new one */}
+                    {/* Teams: add this form to any team with room (a menu when there's a choice), or start a new one */}
                     <Section title="Team">
                         {list.map((p) => {
-                            const team = currentTeam(teams)
-                            const onTeam = team?.members.some((m) => m.slug === p.slug)
                             const build = buildOf(p.key)
+                            const open = teamsWithRoomFor(teams, p.slug)
+                            const on = teams.filter((t) => t.members.some((m) => m.slug === p.slug))
+                            const add = (team) => onTeams(addToTeam(teams, team.id, p.slug, build))
+                            // Menu labels: name and size, kept unique if two teams share a name
+                            const labels = open.map((t) => `${t.name} (${t.members.length}/${TEAM_SIZE})`)
+                                .map((l, i, all) => (all.indexOf(l) !== i ? `${l} #${open[i].id}` : l))
+                            const onlyTeam = teams.length === 1 && open.length === 1 ? open[0] : null
                             return (
                                 <div key={p.key} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, flexWrap: "wrap" }}>
-                                    {team ? (
-                                        <OstrichButton
-                                            {...buttonProps("dark")}
-                                            label={onTeam ? `On ${team.name}` : `Add to ${team.name}`}
-                                            disabled={onTeam}
-                                            onClick={() => onTeams(addToTeam(teams, team.id, p.slug, build))}
-                                        />
+                                    {onlyTeam ? (
+                                        <>
+                                            <OstrichButton {...buttonProps("dark")} label={`Add to ${onlyTeam.name}`} onClick={() => add(onlyTeam)} />
+                                            <span style={{ fontSize: 13, color: muted }}>{onlyTeam.members.length}/{TEAM_SIZE}</span>
+                                        </>
                                     ) : (
-                                        <OstrichButton
-                                            {...buttonProps("dark")}
-                                            label={`Create new Team with ${displayName(p)}`}
-                                            onClick={() => onTeams(createTeam(teams, p.slug, build))}
-                                        />
+                                        <>
+                                            {open.length > 0 && <MenuDropDown label="Add to Team" options={labels} onPick={(i) => add(open[i])} style={{ minHeight: 36, minWidth: 170 }} />}
+                                            <OstrichButton
+                                                {...buttonProps(open.length ? "light" : "dark")}
+                                                label={`Create new Team with ${displayName(p)}`}
+                                                onClick={() => onTeams(createTeam(teams, p.slug, build))}
+                                            />
+                                        </>
                                     )}
-                                    {team && <span style={{ fontSize: 13, color: muted }}>{team.members.length}/{TEAM_SIZE}</span>}
+                                    {on.length > 0 && <span style={{ fontSize: 13, color: muted }}>On {on.map((t) => t.name).join(", ")}</span>}
                                 </div>
                             )
                         })}
