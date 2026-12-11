@@ -18,6 +18,7 @@ import useViewport from "../../../constants/functions/useViewport";
 // Pokédex components
 import SearchPicker from "../../../components/Pokedex/SearchPicker";
 import BattleData from "../../../components/Pokedex/BattleData";
+import TestSpace from "../../../components/Pokedex/TestSpace";
 import FiltersModal from "../../../components/Pokedex/FiltersModal";
 import PokemonTable from "../../../components/Pokedex/PokemonTable";
 import PokemonModal, { MAX_OPEN } from "../../../components/Pokedex/PokemonModal";
@@ -75,6 +76,7 @@ export default function Pokedex() {
     const [currentTab, setCurrentTab] = useAtom(tabBarState)
     const showTeams = currentTab === "Team Collector"
     const showBattle = currentTab === "Battle Data"
+    const showTest = currentTab === "Test Space"
     useEffect(() => {
         setDirectory("Pokedex")
         setCurrentTab("Pokédex")
@@ -416,7 +418,9 @@ export default function Pokedex() {
         }
         return (
             <>
-                {showBattle ? (
+                {showTest ? (
+                    <TestSpace dex={dex} isMobile={isMobile} />
+                ) : showBattle ? (
                     <BattleData dex={dex} onOpen={openPokemon} isMobile={isMobile} />
                 ) : showTeams ? (
                     <TeamCollector

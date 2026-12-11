@@ -2,7 +2,7 @@
 //
 // Covers: the base formula, the random roll (85-100%), STAB, type effectiveness, and the
 // abilities and held items below that change damage, Doubles spread damage, weather and stat
-// stages (with Unaware). Not yet: critical hits, terrain, screens or burns.
+// stages (with Unaware), terrain, screens, burns and move order. Not yet: critical hits.
 
 import { defensiveMatchups } from "./typeChart"
 
@@ -273,7 +273,45 @@ function countedMove(move, count, attacker) {
 //            count: for Beat Up, Last Respects and Rage Fist (see COUNTED_MOVES)
 //   attacker.base (base stats) is needed for Beat Up
 //   attacker / defender .boosts: { atk, def, spa, spd, spe } stat stages from -6 to +6
-export function damageRolls(attacker, defender, move, { doubles = false, weather = null, count = null, level = LEVEL } = {}) {
+// Grounded: not Flying type, no Levitate, no Air Balloon (terrain only affects grounded Pokémon)
+const grounded = (pokemon) => !pokemon.types.includes("flying") && id(pokemon.ability) !== "levitate" && id(pokemon.item) !== "airballoon"
+
+// Terrain power changes (4096 = 1×): a grounded attacker's matching move is 1.3×; Misty Terrain halves
+// Dragon moves and Grassy Terrain halves Earthquake, Bulldoze and Magnitude against a grounded target
+const TERRAIN_TYPES = { electric: "electric", grassy: "grass", psychic: "psychic" }
+const GRASSY_HALVED = new Set(["earthquake", "bulldoze", "magnitude"])
+function terrainPower(terrain, move, attacker, defender) {
+    if (!terrain) return null
+    if (TERRAIN_TYPES[terrain] === move.type && grounded(attacker)) return 5325
+    if (terrain === "misty" && move.type === "dragon" && grounded(defender)) return 2048
+    if (terrain === "grassy" && GRASSY_HALVED.has(move.slug) && grounded(defender)) return 2048
+    return null
+}
+
+// screens: the defending side's { reflect, lightScreen, auroraVeil }. Reflect cuts physical damage, Light Screen
+// special, Aurora Veil both (they don't stack): ½ in Singles, ⅔ in Doubles. Infiltrator gets past them.
+// Brick Break, Psychic Fangs and Raging Bull break screens before they hit.
+const SCREEN_BREAKERS = new Set(["brick-break", "psychic-fangs", "raging-bull"])
+function screenDamage(screens, physical, doubles, atkAbility, move) {
+    if (!screens || atkAbility === "infiltrator" || SCREEN_BREAKERS.has(move.slug)) return null
+    const up = screens.auroraVeil || (physical ? screens.reflect : screens.lightScreen)
+    return up ? (doubles ? 2732 : 2048) : null
+}
+
+// Move order (attacker.order: "first" | "last") and burns (attacker.burned / defender.burned) that change power
+const DOUBLED_MOVING_LAST = new Set(["payback", "revenge", "avalanche"])   // Revenge/Avalanche: assumes the target hit it first
+const DOUBLED_MOVING_FIRST = new Set(["bolt-beak", "fishious-rend"])
+const DOUBLED_ON_STATUSED = new Set(["hex", "infernal-parade"])
+function situationalPower(m, attacker, defender) {
+    let power = m.power
+    if (m.slug === "facade" && attacker.burned) power *= 2
+    if (DOUBLED_ON_STATUSED.has(m.slug) && defender.burned) power *= 2
+    if (DOUBLED_MOVING_LAST.has(m.slug) && attacker.order === "last") power *= 2
+    if (DOUBLED_MOVING_FIRST.has(m.slug) && attacker.order === "first") power *= 2
+    return power
+}
+
+export function damageRolls(attacker, defender, move, { doubles = false, weather = null, terrain = null, screens = null, count = null, level = LEVEL } = {}) {
     if (!move) return null
     const counted = countedMove(move, count, attacker)
     move = counted.move
@@ -305,16 +343,22 @@ export function damageRolls(attacker, defender, move, { doubles = false, weather
     // 1. Move power
     const solarHalved = (m.slug === "solar-beam" || m.slug === "solar-blade") && ["rain", "sand", "snow"].includes(weather)
     const sandForce = atkAbility === "sandforce" && weather === "sand" && ["rock", "ground", "steel"].includes(m.type)
+    const basePower = situationalPower(m, attacker, defender)
+    const analytic = atkAbility === "analytic" && attacker.order === "last"
+    const flareBoost = atkAbility === "flareboost" && attacker.burned && !physical
     const powerMods = keep([
-        typed.boosted ? 4915 : null, abilityPower(atkAbility, m, m.power), itemPower(atkItem, m, physical),
-        solarHalved ? 2048 : null, sandForce ? 5325 : null,
+        typed.boosted ? 4915 : null, abilityPower(atkAbility, m, basePower), itemPower(atkItem, m, physical),
+        analytic ? 5325 : null, flareBoost ? 6144 : null,
+        solarHalved ? 2048 : null, sandForce ? 5325 : null, terrainPower(terrain, m, attacker, defender),
     ])
-    const power = Math.max(1, applyMod(m.power, chain(powerMods)))
+    const power = Math.max(1, applyMod(basePower, chain(powerMods)))
 
     // 2. Attacking and defending stats
     const solarPower = atkAbility === "solarpower" && weather === "sun" && !physical
-    const atkMods = keep([abilityAttack(atkAbility, m, physical), itemAttack(atkItem, physical, attacker), abilityAttackTaken(defAbility, m), solarPower ? 6144 : null])
-    const defMods = keep([abilityDefense(defAbility, physical), itemDefense(defItem, physical)])
+    const guts = atkAbility === "guts" && attacker.burned && physical
+    const marvelScale = defAbility === "marvelscale" && defender.burned && physical
+    const atkMods = keep([abilityAttack(atkAbility, m, physical), itemAttack(atkItem, physical, attacker), abilityAttackTaken(defAbility, m), solarPower ? 6144 : null, guts ? 6144 : null])
+    const defMods = keep([abilityDefense(defAbility, physical), itemDefense(defItem, physical), marvelScale ? 6144 : null])
     // Stat stages first (Unaware ignores the other Pokémon's), then the modifiers
     const atkStage = defAbility === "unaware" ? 0 : attacker.boosts?.[physical ? "atk" : "spa"] || 0
     const defStage = atkAbility === "unaware" ? 0 : defender.boosts?.[physical ? "def" : "spd"] || 0
@@ -337,9 +381,11 @@ export function damageRolls(attacker, defender, move, { doubles = false, weather
     const finalMods = keep([
         abilityDamage(atkAbility, effectiveness), itemDamage(atkItem, effectiveness),
         abilityDamageTaken(defAbility, m, effectiveness, physical), itemDamageTaken(defItem, m, effectiveness),
+        screenDamage(screens, physical, doubles, atkAbility, m),
     ])
     const finalMod = chain(finalMods)
 
+    const burnHalved = physical && attacker.burned && atkAbility !== "guts" && m.slug !== "facade"
     const rolls = []
     for (let r = 85; r <= 100; r++) {
         let d = tr((base * r) / 100)
@@ -347,12 +393,14 @@ export function damageRolls(attacker, defender, move, { doubles = false, weather
         // Type effectiveness: doubled or halved step by step, as in the games
         for (let e = effectiveness; e > 1; e /= 2) d *= 2
         for (let e = effectiveness; e < 1; e *= 2) d = tr(d / 2)
+        // A burned attacker's physical moves do half (not with Guts, or Facade)
+        if (burnHalved) d = applyMod(d, 2048)
         if (finalMods.length) d = applyMod(d, finalMod)
         rolls.push(Math.max(1, d))
     }
     // Multi-hit moves (Beat Up): every hit rolls the same here, so the totals multiply
     const hits = counted.hits
-    return { rolls: hits > 1 ? rolls.map((d) => d * hits) : rolls, effectiveness, stab, type: m.type, spreadHit, hits, power: move.power }
+    return { rolls: hits > 1 ? rolls.map((d) => d * hits) : rolls, effectiveness, stab, type: m.type, spreadHit, hits, power: basePower }
 }
 
 // Summary for display: damage range and % of the defender's HP

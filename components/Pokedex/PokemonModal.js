@@ -277,10 +277,10 @@ function learnText(m) {
 
 // Moves list. Clicking a move opens its details underneath (click again to close).
 // maxWidth: used when only one Pokémon is open, so the table doesn't stretch across the whole modal
-const TERRAINS = { electric: "Electric Terrain", grassy: "Grassy Terrain", psychic: "Psychic Terrain", misty: "Misty Terrain" }
+export const TERRAINS = { electric: "Electric Terrain", grassy: "Grassy Terrain", psychic: "Psychic Terrain", misty: "Misty Terrain" }
 
 // Weather / terrain dropdown for the Testing Space. options: { key: label }, value: key or null
-function FieldPicker({ options, none, value, onChange }) {
+export function FieldPicker({ options, none, value, onChange }) {
     const labels = [none, ...Object.values(options)]
     return (
         <OstrichDropDown
@@ -308,9 +308,9 @@ function FieldPicker({ options, none, value, onChange }) {
 }
 
 // Learned moves, under each Pokémon's move list: select one to test it, × to unlearn it
-const MOVESET_SIZE = 4
+export const MOVESET_SIZE = 4
 
-function Moveset({ moves, indexes, selected, onSelect, onRemove, maxWidth }) {
+export function Moveset({ moves, indexes, selected, onSelect, onRemove, maxWidth }) {
     return (
         <div style={{ maxWidth, marginTop: 10 }}>
             <SectionLabel style={{ marginTop: 0 }}>Moveset ({moves.length}/{MOVESET_SIZE})</SectionLabel>
@@ -358,7 +358,7 @@ function Moveset({ moves, indexes, selected, onSelect, onRemove, maxWidth }) {
 // Raised stages turn dots green, lowered ones red.
 const STAGE_STATS = [["atk", "Atk"], ["def", "Def"], ["spa", "SpAtk"], ["spd", "SpDef"], ["spe", "Spd"]]
 
-function StatStages({ stages, onChange }) {
+export function StatStages({ stages, onChange }) {
     const set = (key, n) => onChange({ ...stages, [key]: Math.max(-6, Math.min(6, n)) })
     // Small square buttons with the arrow centered
     const arrow = { width: 20, height: 20, minWidth: 20, padding: 0, borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, boxSizing: "border-box" }
@@ -398,7 +398,7 @@ function StatStages({ stages, onChange }) {
 
 // Number box for moves that depend on a count (Beat Up's hits, Last Respects' fainted allies,
 // Rage Fist's times hit). Valid numbers apply as you type; anything else resets to the minimum.
-function CountBox({ slug, value, onChange }) {
+export function CountBox({ slug, value, onChange }) {
     const rule = COUNTED_MOVES[slug]
     const [draft, setDraft] = useState(null)
     const typed = (text) => {
@@ -434,9 +434,10 @@ function CountBox({ slug, value, onChange }) {
 }
 
 // The Testing Space's answer: how much damage the move does to the other Pokémon (Champions builds, Lv. 50)
-function TestResult({ move, attacker, target, defender, doubles, weather, count }) {
+// terrain: TERRAINS key or null. screens: the target's side { reflect, lightScreen, auroraVeil }
+export function TestResult({ move, attacker, target, defender, doubles, weather, terrain = null, screens = null, count }) {
     const name = displayName(target)
-    const r = damageSummary(attacker, defender, move, { doubles, weather, count })
+    const r = damageSummary(attacker, defender, move, { doubles, weather, terrain, screens, count })
     const say = (children) => <div style={{ fontSize: 14, lineHeight: 1.5 }}>{children}</div>
     if (!r) {
         return say(move.cat === "status"
@@ -451,7 +452,7 @@ function TestResult({ move, attacker, target, defender, doubles, weather, count 
 }
 
 // learned: Set of move indexes already learned. canLearn: fewer than 4 learned. onLearn(idx)
-function MoveTable({ rows, expandedIdx, onToggle, maxWidth, learned, canLearn, onLearn }) {
+export function MoveTable({ rows, expandedIdx, onToggle, maxWidth, learned, canLearn, onLearn }) {
     if (!rows.length) return <div style={{ fontSize: 13, color: muted, padding: "8px 0" }}>No moves match.</div>
     const cell = { padding: "5px 8px" }
     return (
@@ -940,7 +941,7 @@ export default function PokemonModal({
                                 const target = list.find((o) => o.key === step.target)
                                 body = (
                                     <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
-                                        {target && <TestResult move={move} attacker={battler(p, c)} target={target} defender={battler(target, list.indexOf(target))} doubles={!!doubles[p.key]} weather={field.weather} count={counts[`${p.key}|${move.slug}`]} />}
+                                        {target && <TestResult move={move} attacker={battler(p, c)} target={target} defender={battler(target, list.indexOf(target))} doubles={!!doubles[p.key]} weather={field.weather} terrain={field.terrain} count={counts[`${p.key}|${move.slug}`]} />}
                                         <OstrichButton {...buttonProps("light")} label="Back to testing" onClick={() => setTest(p.key, { stage: "targets" })} />
                                     </span>
                                 )
