@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { OstrichButton, OstrichTabBar } from "@ostrich_development/ostrich-components";
-import { buttonProps, cardStyle, SectionHeading, SectionLabel, Types, TypeBadge, ink, inkSoft, violet, lime, muted, text, line, card, font } from "./pokedexTheme";
+import { buttonProps, cardStyle, SectionHeading, SectionLabel, Types, TypeBadge, ink, inkSoft, violet, lime, muted, text, line, card, wash, font } from "./pokedexTheme";
 import SearchPicker from "./SearchPicker";
 import StatPlanner from "./StatPlanner";
 import ItemPicker from "./ItemPicker";
@@ -10,7 +10,8 @@ import {
 } from "./PokemonModal";
 import { spriteUrl, displayName, chosenAbility, chosenItem, capitalize, CHAMPIONS_MOVE_BIT } from "../../constants/projects/pokedex/dexData";
 import { championsStats, NATURES } from "../../constants/projects/pokedex/statMath";
-import { WEATHERS, COUNTED_MOVES, damageSummary, moveTypeWith, recoilDamage } from "../../constants/projects/pokedex/damageCalc";
+import { WEATHERS, COUNTED_MOVES, damageSummary, moveTypeWith, recoilDamage, isGrounded, isResistBerry } from "../../constants/projects/pokedex/damageCalc";
+import { turnsToKO } from "../../constants/projects/pokedex/turnsToKO";
 
 // The Test Space tab: two Pokémon side by side with the battle conditions between them.
 // Each learned move shows the damage it does to the other Pokémon.
@@ -38,18 +39,20 @@ function currentTypes(p, ability, side, conditions) {
     if (side.shiftedType && TYPE_SHIFTERS.has(String(ability).replace(/-/g, ""))) return [side.shiftedType]
     return p.types
 }
-// Each side's conditions: its screens, when it moved, burn or paralysis, an ally's Friend Guard, and
+// Each side's conditions: its screens, when it moved, burn, paralysis or poison, an ally's Friend Guard or
+// Helping Hand, and
 // whether it's hidden mid-Dive, Dig or Fly
 const SIDE_CONDITIONS = [
     ["crit", "Critical hit"],   // this side's moves land critical hits
     ["reflect", "Reflect"], ["lightScreen", "Light Screen"], ["auroraVeil", "Aurora Veil"],
-    ["movedFirst", "Moved first"], ["movedLast", "Moved last"], ["burned", "Burned"], ["paralyzed", "Is paralyzed"],
+    ["movedFirst", "Moved first"], ["movedLast", "Moved last"], ["burned", "Burned"], ["paralyzed", "Is paralyzed"], ["poisoned", "Poisoned"],
     ["friendGuard", "Friendguarded"],   // an ally with Friend Guard (Maushold): ¾ damage taken
+    ["helpingHand", "Helping Handed"],   // an ally's Helping Hand: this side's moves have 1.5× power
     ["underwater", "Underwater"], ["underground", "Underground"], ["airborne", "Airborne"],   // mid-Dive, Dig, Fly
     ["soaked", "Soaked"], ["neutralized", "Neutralized"],   // its type is now pure Water / pure Normal
 ]
 // Conditions that can't be on together: ticking one unticks the others in its group
-const EXCLUSIVE = [["movedFirst", "movedLast"], ["burned", "paralyzed"], ["underwater", "underground", "airborne"], ["soaked", "neutralized"]]
+const EXCLUSIVE = [["movedFirst", "movedLast"], ["burned", "paralyzed", "poisoned"], ["underwater", "underground", "airborne"], ["soaked", "neutralized"]]
 // Protean and Libero change the Pokémon's type: they get a Type picker, and STAB follows the type picked
 const TYPE_SHIFTERS = new Set(["protean", "libero"])
 const othersOff = (key) => Object.fromEntries((EXCLUSIVE.find((g) => g.includes(key)) || []).filter((k) => k !== key).map((k) => [k, false]))
@@ -101,7 +104,7 @@ function cleanSaved(saved, dex) {
         field: {
             weather: has(WEATHERS, f.weather) ? f.weather : null,
             terrain: has(TERRAINS, f.terrain) ? f.terrain : null,
-            doubles: f.doubles === true, gravity: f.gravity === true, wonderRoom: f.wonderRoom === true,
+            doubles: f.doubles === true, gravity: f.gravity === true, wonderRoom: f.wonderRoom === true, magicRoom: f.magicRoom === true,
         },
         screens: [conditions(screens[0]), conditions(screens[1])],
         mobileSide: saved.mobileSide === 1 ? 1 : 0,
@@ -130,7 +133,8 @@ export default function TestSpace({ dex, isMobile }) {
         const p = s.slug && dex.bySlug.get(s.slug)
         if (!p) return null
         const ability = dex.abilities[chosenAbility(p, dex, s.build)]?.slug
-        const item = chosenItem(p, dex, s.build)
+        // Magic Room: held items do nothing (seeds don't trigger either)
+        const item = field.magicRoom ? null : chosenItem(p, dex, s.build)
         const seed = usedSeed(item, field.terrain)
         return {
             p,
@@ -144,27 +148,53 @@ export default function TestSpace({ dex, isMobile }) {
             seed,
             burned: !!screens[i].burned,
             paralyzed: !!screens[i].paralyzed,
+            poisoned: !!screens[i].poisoned,
+            helpingHand: !!screens[i].helpingHand,
             crit: !!screens[i].crit,
             order: screens[i].movedFirst ? "first" : screens[i].movedLast ? "last" : null,
         }
     })
 
-    // Damage side i's move does to the other side, or null when there's no other Pokémon
-    // Side i's move: whether it gets STAB, and the damage it does to the other side (summary is null
-    // without another Pokémon). STAB uses the move's type after the ability (Pixilate, Liquid Voice...)
-    // and the weather (Weather Ball).
+    // Side i's move: whether it gets STAB, the damage it does to the other side, its recoil and the
+    // turns to KO (summary is null without another Pokémon). STAB uses the move's type after the ability
+    // (Pixilate, Liquid Voice...) and the weather (Weather Ball).
     const damageOf = (i, move) => {
         const attacker = battlers[i]
         if (!attacker) return null
-        const summary = battlers[1 - i]
-            ? damageSummary(attacker, battlers[1 - i], move, {
-                doubles: field.doubles, weather: field.weather, terrain: field.terrain, gravity: field.gravity, wonderRoom: field.wonderRoom,
-                screens: screens[1 - i], count: sides[i].counts[move.slug],
-            })
-            : null
+        const defender = battlers[1 - i]
+        const options = {
+            doubles: field.doubles, weather: field.weather, terrain: field.terrain, gravity: field.gravity, wonderRoom: field.wonderRoom,
+            screens: screens[1 - i], count: sides[i].counts[move.slug],
+        }
+        const summary = defender ? damageSummary(attacker, defender, move, options) : null
         const type = summary?.type || moveTypeWith(attacker.ability, move)
         const recoil = summary ? recoilDamage(attacker, move, summary) : null
-        return { summary, recoil, type, hasTarget: !!battlers[1 - i], stab: move.cat !== "status" && attacker.types.includes(type) }
+        return {
+            summary, recoil, type, hasTarget: !!defender,
+            stab: move.cat !== "status" && attacker.types.includes(type),
+            ttk: summary ? estimateTurns(attacker, defender, move, options, summary) : null,
+        }
+    }
+
+    // Turns to KO with the lowest and highest rolls. A resist berry or Multiscale only softens the first
+    // hit, so the hits after it are worked out without them.
+    const estimateTurns = (attacker, defender, move, options, summary) => {
+        if (summary.missed || summary.effectiveness === 0 || !summary.max) return null
+        const shield = ["multiscale", "shadow-shield"].includes(defender.ability)
+        const berry = isResistBerry(defender.item)
+        const later = shield || berry
+            ? damageSummary(attacker, { ...defender, item: berry ? null : defender.item, ability: shield ? null : defender.ability }, move, options)
+            : summary
+        const sideOf = screens[battlers.indexOf(defender)]
+        const target = {
+            hp: defender.stats[0], types: defender.types, item: defender.item, ability: defender.ability,
+            burned: !!sideOf.burned, poisoned: !!sideOf.poisoned, paralyzed: !!sideOf.paralyzed, grounded: isGrounded(defender, field.gravity),
+        }
+        const run = (roll) => turnsToKO({
+            target, first: summary[roll], later: later[roll], hits: summary.hits || 1,
+            field: { weather: field.weather, terrain: field.terrain }, superEffective: summary.effectiveness > 1,
+        })
+        return { fast: run("max"), slow: run("min") }
     }
 
     const sideColumn = (i) => (
@@ -180,6 +210,7 @@ export default function TestSpace({ dex, isMobile }) {
             damageOf={(move) => damageOf(i, move)}
             types={battlers[i]?.types}
             seed={battlers[i]?.seed}
+            itemsOff={field.magicRoom}
         />
     )
 
@@ -198,14 +229,11 @@ export default function TestSpace({ dex, isMobile }) {
                     <Check label="Doubles" on={field.doubles} onToggle={() => setField((f) => ({ ...f, doubles: !f.doubles }))} />
                     <Check label="Gravity" on={field.gravity} onToggle={() => setField((f) => ({ ...f, gravity: !f.gravity }))} />
                     <Check label="Wonder Room" on={field.wonderRoom} onToggle={() => setField((f) => ({ ...f, wonderRoom: !f.wonderRoom }))} />
+                    <Check label="Magic Room" on={field.magicRoom} onToggle={() => setField((f) => ({ ...f, magicRoom: !f.magicRoom }))} />
                 </div>
             </div>
             <SectionLabel>Each side</SectionLabel>
-            <OstrichTabBar
-                {...titleTabProps}
-                tabs={[0, 1].map((i) => ({ title: sideTitle(i), onClick: () => setConditionsSide(i) }))}
-                value={sideTitle(conditionsSide)}
-            />
+            <SideTabs titles={[sideTitle(0), sideTitle(1)]} active={conditionsSide} onPick={setConditionsSide} />
             <div style={{ ...chipGrid, marginTop: 10 }}>
                 {SIDE_CONDITIONS.map(([key, label]) => (
                     <Check
@@ -224,11 +252,7 @@ export default function TestSpace({ dex, isMobile }) {
         return (
             <div style={{ display: "flex", flexDirection: "column", gap: 16, fontFamily: font, color: text }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                    <OstrichTabBar
-                        {...titleTabProps}
-                        tabs={[0, 1].map((i) => ({ title: sideTitle(i), onClick: () => setMobileSide(i) }))}
-                        value={sideTitle(mobileSide)}
-                    />
+                    <SideTabs titles={[sideTitle(0), sideTitle(1)]} active={mobileSide} onPick={setMobileSide} />
                     {sideColumn(mobileSide)}
                 </div>
                 {conditions}
@@ -264,23 +288,42 @@ function Labeled({ label, children }) {
     )
 }
 
-// Tab bar for picking a side, styled like the section titles: the chosen side in colour with the
-// accent bar, the other greyed out
-const titleTabProps = {
-    noShadow: true,
-    style: { width: "100%", minWidth: 0, backgroundColor: "transparent", border: "none", boxShadow: "none", padding: 0, margin: 0, gap: 18, justifyContent: "flex-start" },
-    tabStyle: {
-        flex: "0 1 auto", minWidth: 0, height: 20, padding: "0 0 0 8px", margin: 0, backgroundColor: "transparent", border: "none",
-        borderLeft: `4px solid ${line}`, borderRadius: 2, display: "flex", alignItems: "center", justifyContent: "flex-start", boxSizing: "border-box",
-    },
-    hoverTabStyle: { backgroundColor: "transparent" },
-    activeTabStyle: { backgroundColor: "transparent", borderLeft: `4px solid ${violet}` },
-    labelStyle: {
-        fontFamily: font, fontSize: 12, fontWeight: 800, letterSpacing: 1.3, textTransform: "uppercase", color: "#a9adc0",
-        margin: 0, padding: 0, lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-    },
-    hoverLabelStyle: { color: muted },
-    activeLabelStyle: { color: inkSoft },
+// Picking a side, styled like the section titles: the chosen side in colour with the accent bar, the
+// other greyed out. Pokémon 1 sits on the left with its bar on the left; Pokémon 2 on the right with its
+// bar on the right. Ostrich's tab bar styles every tab alike, so each side is its own one-tab bar.
+function SideTabs({ titles, active, onPick }) {
+    return (
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, minWidth: 0 }}>
+            {[0, 1].map((i) => {
+                const bar = i === 0 ? "borderLeft" : "borderRight"
+                return (
+                    <OstrichTabBar
+                        key={i}
+                        noShadow
+                        isManuallyActive
+                        manualActiveTabTitle={active === i ? titles[i] : ""}
+                        tabs={[{ title: titles[i], onClick: () => onPick(i) }]}
+                        style={{ flex: "0 1 auto", width: "auto", minWidth: 0, backgroundColor: "transparent", border: "none", boxShadow: "none", padding: 0, margin: 0 }}
+                        tabStyle={{
+                            flex: "0 1 auto", minWidth: 0, height: 20, padding: i === 0 ? "0 0 0 8px" : "0 8px 0 0", margin: 0,
+                            // Each side set on its own (a "border" shorthand here can override the accent line)
+                            backgroundColor: "transparent", borderTop: "none", borderBottom: "none",
+                            [i === 0 ? "borderRight" : "borderLeft"]: "none", [bar]: `4px solid ${line}`, borderRadius: 2,
+                            display: "flex", alignItems: "center", justifyContent: i === 0 ? "flex-start" : "flex-end", boxSizing: "border-box",
+                        }}
+                        hoverTabStyle={{ backgroundColor: "transparent" }}
+                        activeTabStyle={{ backgroundColor: "transparent", [bar]: `4px solid ${violet}` }}
+                        labelStyle={{
+                            fontFamily: font, fontSize: 12, fontWeight: 800, letterSpacing: 1.3, textTransform: "uppercase", color: "#a9adc0",
+                            margin: 0, padding: 0, lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                        }}
+                        hoverLabelStyle={{ color: muted }}
+                        activeLabelStyle={{ color: inkSoft }}
+                    />
+                )
+            })}
+        </div>
+    )
 }
 
 // Conditions sit two to a row
@@ -301,7 +344,7 @@ function Check({ label, on, onToggle }) {
 }
 
 // One side: search for a Pokémon, then its picture, name, form, ability and item, its moves, stat stages, and stat points
-function Combatant({ title, dex, side, options, onPick, onClear, onChange, damageOf, types, seed }) {
+function Combatant({ title, dex, side, options, onPick, onClear, onChange, damageOf, types, seed, itemsOff }) {
     const p = side.slug ? dex.bySlug.get(side.slug) : null
     const build = side.build
     const setBuild = (b) => onChange({ build: b })
@@ -378,6 +421,9 @@ function Combatant({ title, dex, side, options, onPick, onClear, onChange, damag
                                     <>
                                         <ItemPicker dex={dex} item={chosenItem(p, dex, build)} onChange={(item) => setBuild({ ...build, item })} />
                                         {seed && <div style={{ marginTop: 6, fontSize: 13, fontWeight: 700, color: SEED_COLOR }}>{seed.item.name} used!</div>}
+                                        {itemsOff && chosenItem(p, dex, build) && (
+                                            <div style={{ marginTop: 6, fontSize: 13, fontWeight: 700, color: muted }}>No effect in Magic Room</div>
+                                        )}
                                     </>
                                 )}
                             </Labeled>
@@ -459,13 +505,15 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
             {/* The move and its tags on the left; recoil and damage on the right, wrapping under the move when the row is narrow */}
             <div style={{ flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 10px" }}>
                 <div style={{ flex: "1 1 120px", minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
-                    <span style={{ fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{move.name}</span>
+                    <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                        <span style={{ fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{move.name}</span>
+                        {damage?.stab && <Token>STAB</Token>}
+                    </span>
                     <span style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                         {move.type && <TypeBadge type={damage?.type || move.type} small />}
                         <CategoryBadge cat={move.cat} />
-                        {damage?.stab && <Token>STAB</Token>}
                         {r && EFFECTIVENESS[r.effectiveness] && <Token {...EFFECTIVENESS[r.effectiveness]} />}
-                        {r?.crit && !r.missed && r.effectiveness !== 0 && <Token title="Critical hit" bg="#fff1c2" fg="#8a5a00">Crit</Token>}
+                        {damage?.ttk && <Token title="Estimated turns to KO" bg={wash} fg={text}>eTTK {turnsLabel(damage.ttk)}</Token>}
                     </span>
                     {COUNTED_MOVES[move.slug] && <CountBox slug={move.slug} value={count ?? COUNTED_MOVES[move.slug].min} onChange={onCount} />}
                 </div>
@@ -488,6 +536,11 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
 }
 
 const RECOIL_COLOR = "#c2410c"
+// "2", "2–3", or "10+" when it can't KO within the turns counted
+const turnsLabel = ({ fast, slow }) => {
+    const show = (n) => (n == null ? "10+" : String(n))
+    return fast === slow ? show(fast) : `${show(fast)}–${show(slow)}`
+}
 const SEED_COLOR = "#1f7a4a"
 // A right-aligned % with the HP number underneath
 const numbers = { display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, textAlign: "right", whiteSpace: "nowrap" }

@@ -2,7 +2,7 @@
 //
 // Covers: the base formula, the random roll (85-100%), STAB, type effectiveness, and the
 // abilities and held items below that change damage, Doubles spread damage, weather and stat
-// stages (with Unaware), terrain, screens, Friend Guard, Dig/Dive/Fly targets, burns, paralysis, Speed
+// stages (with Unaware), terrain, screens, Friend Guard, Helping Hand, Dig/Dive/Fly targets, burn, paralysis, poison, Speed
 // (Electro Ball, Gyro Ball), move order, Gravity, Wonder Room and critical hits.
 
 import { defensiveMatchups } from "./typeChart"
@@ -196,6 +196,8 @@ function itemDamage(item, eff) {
     return null
 }
 
+export const isResistBerry = (item) => !!RESIST_BERRIES[id(item)]
+
 function itemDamageTaken(item, m, eff) {
     const berry = RESIST_BERRIES[item]
     if (berry && berry === m.type && (eff > 1 || berry === "normal")) return 2048
@@ -275,7 +277,7 @@ function countedMove(move, count, attacker) {
 //   attacker.base (base stats) is needed for Beat Up
 //   attacker / defender .boosts: { atk, def, spa, spd, spe } stat stages from -6 to +6
 // Grounded: not Flying type, no Levitate, no Air Balloon (terrain only affects grounded Pokémon). Gravity grounds everyone.
-const grounded = (pokemon, gravity = false) =>
+export const isGrounded = (pokemon, gravity = false) =>
     gravity || (!pokemon.types.includes("flying") && id(pokemon.ability) !== "levitate" && id(pokemon.item) !== "airballoon")
 
 // Terrain power changes (4096 = 1×): a grounded attacker's matching move is 1.3×; Misty Terrain halves
@@ -284,9 +286,9 @@ const TERRAIN_TYPES = { electric: "electric", grassy: "grass", psychic: "psychic
 const GRASSY_HALVED = new Set(["earthquake", "bulldoze", "magnitude"])
 function terrainPower(terrain, move, attacker, defender, gravity) {
     if (!terrain) return null
-    if (TERRAIN_TYPES[terrain] === move.type && grounded(attacker, gravity)) return 5325
-    if (terrain === "misty" && move.type === "dragon" && grounded(defender, gravity)) return 2048
-    if (terrain === "grassy" && GRASSY_HALVED.has(move.slug) && grounded(defender, gravity)) return 2048
+    if (TERRAIN_TYPES[terrain] === move.type && isGrounded(attacker, gravity)) return 5325
+    if (terrain === "misty" && move.type === "dragon" && isGrounded(defender, gravity)) return 2048
+    if (terrain === "grassy" && GRASSY_HALVED.has(move.slug) && isGrounded(defender, gravity)) return 2048
     return null
 }
 
@@ -350,9 +352,9 @@ export function recoilDamage(attacker, move, summary) {
     return { min: of(summary.min), max: of(summary.max), minPct: pct(of(summary.min)), maxPct: pct(of(summary.max)) }
 }
 
-// Status: pokemon.burned / pokemon.paralyzed (one at a time). Facade, Guts, Marvel Scale, Hex and
-// Quick Feet work with either; burns also halve physical damage, paralysis halves Speed.
-const statused = (pokemon) => !!(pokemon.burned || pokemon.paralyzed)
+// Status: pokemon.burned / .paralyzed / .poisoned (one at a time). Facade, Guts, Marvel Scale, Hex and
+// Quick Feet work with any of them; burns also halve physical damage, paralysis halves Speed.
+const statused = (pokemon) => !!(pokemon.burned || pokemon.paralyzed || pokemon.poisoned)
 
 // Speed in battle: stages, items, abilities, weather and paralysis (for Electro Ball and Gyro Ball)
 const WEATHER_SPEED = { swiftswim: "rain", chlorophyll: "sun", sandrush: "sand", slushrush: "snow" }
@@ -385,7 +387,9 @@ function speedPower(move, attacker, defender, weather) {
 const ALWAYS_CRIT = new Set(["frost-breath", "storm-throw", "wicked-blow", "surging-strikes", "flower-trick", "zippy-zap"])
 function isCrit(attacker, defender, move) {
     const blocked = ["battlearmor", "shellarmor"].includes(id(defender.ability))
-    return !blocked && (!!attacker.crit || ALWAYS_CRIT.has(move.slug))
+    // Merciless: every hit on a poisoned target is a critical hit
+    const merciless = id(attacker.ability) === "merciless" && defender.poisoned
+    return !blocked && (!!attacker.crit || ALWAYS_CRIT.has(move.slug) || merciless)
 }
 
 // Move order (attacker.order: "first" | "last") and status that change power
@@ -397,6 +401,7 @@ function situationalPower(m, attacker, defender) {
     if (m.slug === "facade" && statused(attacker)) power *= 2
     if (DOUBLED_ON_STATUSED.has(m.slug) && statused(defender)) power *= 2
     if (m.slug === "smelling-salts" && defender.paralyzed) power *= 2
+    if ((m.slug === "venoshock" || m.slug === "barb-barrage") && defender.poisoned) power *= 2
     if (DOUBLED_MOVING_LAST.has(m.slug) && attacker.order === "last") power *= 2
     if (DOUBLED_MOVING_FIRST.has(m.slug) && attacker.order === "first") power *= 2
     return power
@@ -454,9 +459,11 @@ export function damageRolls(attacker, defender, move, {
     const basePower = situationalPower(m, attacker, defender)
     const analytic = atkAbility === "analytic" && attacker.order === "last"
     const flareBoost = atkAbility === "flareboost" && attacker.burned && !physical
+    const toxicBoost = atkAbility === "toxicboost" && attacker.poisoned && physical
     const powerMods = keep([
         typed.boosted ? 4915 : null, abilityPower(atkAbility, m, basePower), itemPower(atkItem, m, physical),
-        analytic ? 5325 : null, flareBoost ? 6144 : null,
+        analytic ? 5325 : null, flareBoost ? 6144 : null, toxicBoost ? 6144 : null,
+        attacker.helpingHand ? 6144 : null,   // an ally's Helping Hand: 1.5× power
         atkAbility === "reckless" && (RECOIL[m.slug] || CRASH_MOVES.has(m.slug)) ? 4915 : null,
         solarHalved ? 2048 : null, sandForce ? 5325 : null, terrainPower(terrain, m, attacker, defender, gravity),
     ])
