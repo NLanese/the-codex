@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { OstrichButton, OstrichSelectionBox, OstrichTabBar } from "@ostrich_development/ostrich-components";
 import { buttonProps, tabBarProps, cardStyle, SectionHeading, SectionLabel, Types, TypeBadge, ink, lime, muted, text, line, card, font } from "./pokedexTheme";
 import SearchPicker from "./SearchPicker";
@@ -9,7 +9,7 @@ import {
     DEFAULT_BUILD, MOVESET_SIZE, TERRAINS, FieldPicker, StatStages, CountBox, CategoryBadge,
 } from "./PokemonModal";
 import { spriteUrl, displayName, chosenAbility, chosenItem, CHAMPIONS_MOVE_BIT } from "../../constants/projects/pokedex/dexData";
-import { championsStats } from "../../constants/projects/pokedex/statMath";
+import { championsStats, NATURES } from "../../constants/projects/pokedex/statMath";
 import { WEATHERS, COUNTED_MOVES, damageSummary, moveTypeWith, recoilDamage } from "../../constants/projects/pokedex/damageCalc";
 
 // The Test Space tab: two Pokémon side by side with the battle conditions between them.
@@ -26,11 +26,65 @@ const SIDE_CONDITIONS = [
 const ORDER_OPPOSITE = { movedFirst: "movedLast", movedLast: "movedFirst" }
 const SIDE_NAMES = ["Pokémon 1", "Pokémon 2"]
 
+// Everything set up here is remembered in this browser, so it's still there after switching tabs or reloading
+const SAVE_KEY = "codex-pokedex-testspace-v1"
+function loadSaved(dex) {
+    try {
+        return cleanSaved(JSON.parse(window.localStorage.getItem(SAVE_KEY)) || {}, dex)
+    } catch {
+        return cleanSaved({}, dex)
+    }
+}
+
+// Keeps only what still makes sense (Pokémon, moves and options that exist), filling in the rest
+function cleanSaved(saved, dex) {
+    const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {})
+    const has = (options, key) => typeof key === "string" && Object.prototype.hasOwnProperty.call(options, key)
+    const side = (raw) => {
+        const r = obj(raw)
+        if (!dex.bySlug.has(r.slug)) return emptySide()
+        const b = obj(r.build)
+        const sp = Array.isArray(b.sp) && b.sp.length === 6 && b.sp.every((n) => Number.isFinite(n) && n >= 0) ? b.sp : DEFAULT_BUILD.sp
+        const moveSlugs = new Set(dex.moves.map((m) => m.slug))
+        const moves = (Array.isArray(b.moves) ? b.moves : []).filter((m) => moveSlugs.has(m)).slice(0, MOVESET_SIZE)
+        const boosts = Object.fromEntries(Object.entries(obj(r.boosts)).filter(([, n]) => Number.isInteger(n) && n >= -6 && n <= 6))
+        const counts = Object.fromEntries(Object.entries(obj(r.counts)).filter(([, n]) => Number.isFinite(n)))
+        return {
+            slug: r.slug,
+            build: {
+                nature: NATURES.some((n) => n.name === b.nature) ? b.nature : DEFAULT_BUILD.nature,
+                sp,
+                ability: typeof b.ability === "string" ? b.ability : null,
+                item: typeof b.item === "string" ? b.item : null,
+                moves,
+            },
+            boosts,
+            counts,
+        }
+    }
+    const f = obj(saved.field)
+    const conditions = (raw) => Object.fromEntries(SIDE_CONDITIONS.map(([key]) => [key, obj(raw)[key] === true]))
+    const sides = Array.isArray(saved.sides) ? saved.sides : []
+    const screens = Array.isArray(saved.screens) ? saved.screens : []
+    return {
+        sides: [side(sides[0]), side(sides[1])],
+        field: { weather: has(WEATHERS, f.weather) ? f.weather : null, terrain: has(TERRAINS, f.terrain) ? f.terrain : null, doubles: f.doubles === true },
+        screens: [conditions(screens[0]), conditions(screens[1])],
+        mobileSide: saved.mobileSide === 1 ? 1 : 0,
+    }
+}
+
 export default function TestSpace({ dex, isMobile }) {
-    const [sides, setSides] = useState([emptySide(), emptySide()])
-    const [field, setField] = useState({ weather: null, terrain: null, doubles: false })
-    const [screens, setScreens] = useState([{}, {}])   // screens[i]: side i's conditions (SIDE_CONDITIONS keys)
-    const [mobileSide, setMobileSide] = useState(0)     // phones: the side being shown
+    const [saved] = useState(() => loadSaved(dex))
+    const [sides, setSides] = useState(saved.sides)
+    const [field, setField] = useState(saved.field)
+    const [screens, setScreens] = useState(saved.screens)   // screens[i]: side i's conditions (SIDE_CONDITIONS keys)
+    const [mobileSide, setMobileSide] = useState(saved.mobileSide)   // phones: the side being shown
+    useEffect(() => {
+        try {
+            window.localStorage.setItem(SAVE_KEY, JSON.stringify({ sides, field, screens, mobileSide }))
+        } catch {}
+    }, [sides, field, screens, mobileSide])
     const setSide = (i, change) => setSides((all) => all.map((s, j) => (j === i ? { ...s, ...change } : s)))
     // Megas are left out of the search; each side switches to its Mega with the Form dropdown
     const pokemonOptions = useMemo(() => dex.pokemon.filter((p) => !p.isMega).map((p) => ({ value: p.slug, label: p.label })), [dex])
@@ -309,8 +363,8 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
         else {
             result = (
                 <>
-                    <span style={{ fontWeight: 800, fontSize: 14 }}>{range(r.min, r.max)}</span>
-                    <span style={{ fontSize: 12, color: muted }}>{range(r.minPct, r.maxPct, "%")}{r.spreadHit ? " · spread" : ""}{r.hits > 1 ? ` · ${r.hits} hits` : ""}</span>
+                    <span style={{ fontWeight: 800, fontSize: 14 }}>{range(r.minPct, r.maxPct, "%")}</span>
+                    <span style={{ fontSize: 12, color: muted }}>{range(r.min, r.max)}{r.spreadHit ? " · spread" : ""}{r.hits > 1 ? ` · ${r.hits} hits` : ""}</span>
                 </>
             )
         }
@@ -334,9 +388,9 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
                         <div title="Damage the user takes" style={{ ...numbers, minWidth: 70 }}>
                             <span style={{ fontSize: 14, color: RECOIL_COLOR }}>
                                 <span style={{ fontSize: 12, fontWeight: 600 }}>Recoil </span>
-                                <span style={{ fontWeight: 800 }}>{range(damage.recoil.min, damage.recoil.max)}</span>
+                                <span style={{ fontWeight: 800 }}>{range(damage.recoil.minPct, damage.recoil.maxPct, "%")}</span>
                             </span>
-                            <span style={{ fontSize: 12, color: muted }}>{range(damage.recoil.minPct, damage.recoil.maxPct, "%")}</span>
+                            <span style={{ fontSize: 12, color: muted }}>{range(damage.recoil.min, damage.recoil.max)}</span>
                         </div>
                     )}
                     {result && <div style={{ ...numbers, minWidth: 88 }}>{result}</div>}
@@ -348,7 +402,7 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
 }
 
 const RECOIL_COLOR = "#c2410c"
-// A right-aligned number with its % underneath
+// A right-aligned % with the HP number underneath
 const numbers = { display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, textAlign: "right", whiteSpace: "nowrap" }
 
 // Effectiveness tokens by multiplier (neutral hits get none; immune shows "No effect" instead)
