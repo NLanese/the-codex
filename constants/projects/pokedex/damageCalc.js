@@ -236,26 +236,60 @@ export function stageStat(stat, stage = 0) {
 //   beat-up: one hit per healthy party member, each 5 + (that ally's base Attack ÷ 10) power.
 //            The Pokédex doesn't know the teammates, so every hit uses the user's own base Attack.
 //   last-respects: 50 + 50 per fainted ally.   rage-fist: 50 + 50 per time it was hit (350 max)
+// Multi-hit moves that hit a set number of times
+const FIXED_HITS = {
+    "bonemerang": 2, "double-hit": 2, "double-iron-bash": 2, "double-kick": 2, "dragon-darts": 2, "dual-chop": 2,
+    "dual-wingbeat": 2, "gear-grind": 2, "tachyon-cutter": 2, "twin-beam": 2, "twineedle": 2,
+    "surging-strikes": 3, "triple-dive": 3,
+}
+// Multi-hit moves whose number of hits varies: [fewest, most, the count to start on]
+const VARIABLE_HITS = {
+    "arm-thrust": [2, 5, 3], "barrage": [2, 5, 3], "bone-rush": [2, 5, 3], "bullet-seed": [2, 5, 3], "comet-punch": [2, 5, 3],
+    "double-slap": [2, 5, 3], "fury-attack": [2, 5, 3], "fury-swipes": [2, 5, 3], "icicle-spear": [2, 5, 3], "pin-missile": [2, 5, 3],
+    "rock-blast": [2, 5, 3], "scale-shot": [2, 5, 3], "spike-cannon": [2, 5, 3], "tail-slap": [2, 5, 3], "water-shuriken": [2, 5, 3],
+    "triple-axel": [1, 3, 3], "triple-kick": [1, 3, 3], "population-bomb": [1, 10, 10],
+}
+// Each hit of these is stronger than the last: hit k has k × the move's power (Triple Axel: 20, 40, 60)
+const ESCALATING = new Set(["triple-axel", "triple-kick"])
+
 export const COUNTED_MOVES = {
     "beat-up": { label: "Hits", min: 1, max: 6 },
     "last-respects": { label: "Fainted allies", min: 0, max: 5 },
     "rage-fist": { label: "Times hit", min: 0, max: 6 },
+    ...Object.fromEntries(Object.entries(VARIABLE_HITS).map(([slug, [min, max, start]]) => [slug, { label: "Hits", min, max, start }])),
 }
 
-// A typed count -> a valid number, or null if it isn't one (the box then resets to the minimum)
-export function parseCount(slug, typed) {
+// The counts a move can have for this attacker: Skill Link always hits the most times, Loaded Dice
+// at least 4 times (Triple Axel and Triple Kick: every hit lands)
+export function countRange(slug, attacker) {
     const rule = COUNTED_MOVES[slug]
-    const t = String(typed ?? "").trim()
-    if (!rule || !/^\d+$/.test(t)) return null
-    const n = Number(t)
-    return n >= rule.min && n <= rule.max ? n : null
+    if (!rule) return null
+    let { min, max } = rule
+    if (VARIABLE_HITS[slug]) {
+        if (id(attacker?.ability) === "skilllink") min = max
+        else if (id(attacker?.item) === "loadeddice") min = ESCALATING.has(slug) ? max : Math.min(max, 4)
+    }
+    return { label: rule.label, min, max, start: Math.min(max, Math.max(min, rule.start ?? rule.min)) }
 }
 
-// The move's power (and number of hits) for a count
+// A typed count -> a valid number, or null if it isn't one (the box then resets to the start)
+export function parseCount(slug, typed, range = COUNTED_MOVES[slug]) {
+    const t = String(typed ?? "").trim()
+    if (!range || !/^\d+$/.test(t)) return null
+    const n = Number(t)
+    return n >= range.min && n <= range.max ? n : null
+}
+
+// The move's power (and number of hits) for a count. powers: each hit's power when they differ.
 function countedMove(move, count, attacker) {
-    const rule = COUNTED_MOVES[move.slug]
+    if (move.singleHit) return { move, hits: 1 }
+    if (FIXED_HITS[move.slug]) return { move, hits: FIXED_HITS[move.slug] }
+    const rule = countRange(move.slug, attacker)
     if (!rule) return { move, hits: 1 }
-    const n = Math.min(rule.max, Math.max(rule.min, count ?? rule.min))
+    const n = Math.min(rule.max, Math.max(rule.min, count ?? rule.start))
+    if (VARIABLE_HITS[move.slug]) {
+        return { move, hits: n, powers: ESCALATING.has(move.slug) ? Array.from({ length: n }, (_, k) => move.power * (k + 1)) : null }
+    }
     switch (move.slug) {
         case "beat-up": return { move: { ...move, power: 5 + tr((attacker.base?.[1] ?? 0) / 10) }, hits: n }
         case "last-respects": return { move: { ...move, power: 50 + 50 * n }, hits: 1 }
@@ -273,7 +307,7 @@ function countedMove(move, count, attacker) {
 //   move: { slug, type, cat: "physical" | "special", power, tags?: [...], spread?: true }
 //   options: doubles: a spread move hitting more than one target (0.75×)
 //            weather: "sun" | "rain" | "sand" | "snow" | null      level: 50 in Champions
-//            count: for Beat Up, Last Respects and Rage Fist (see COUNTED_MOVES)
+//            count: hits of a multi-hit move, or the count for Beat Up, Last Respects and Rage Fist (see COUNTED_MOVES)
 //   attacker.base (base stats) is needed for Beat Up
 //   attacker / defender .boosts: { atk, def, spa, spd, spe } stat stages from -6 to +6
 // Grounded: not Flying type, no Levitate, no Air Balloon (terrain only affects grounded Pokémon). Gravity grounds everyone.
@@ -357,10 +391,63 @@ export function recoilDamage(attacker, move, summary) {
         return { min: cost, max: cost, minPct: pct(cost), maxPct: pct(cost) }
     }
     const share = RECOIL[move.slug]
-    if (!share || ability === "rockhead" || !summary || summary.missed || summary.effectiveness === 0) return null
+    if (!share || ability === "rockhead" || !summary || summary.missed || summary.effectiveness === 0 || summary.disguise) return null
     // Based on the HP the target actually loses, so overkill damage adds no recoil
     const of = (d) => Math.max(1, Math.round(Math.min(d, summary.hp) * share))
     return { min: of(summary.min), max: of(summary.max), minPct: pct(of(summary.min)), maxPct: pct(of(summary.max)) }
+}
+
+// Moves that heal the user. DRAIN: a share of the damage dealt. HEALS: a share of the user's max HP.
+const DRAIN = {
+    "absorb": 1 / 2, "mega-drain": 1 / 2, "giga-drain": 1 / 2, "drain-punch": 1 / 2, "horn-leech": 1 / 2, "leech-life": 1 / 2,
+    "parabolic-charge": 1 / 2, "bitter-blade": 1 / 2, "matcha-gotcha": 1 / 2, "dream-eater": 1 / 2, "bouncy-bubble": 1 / 2,
+    "draining-kiss": 3 / 4, "oblivion-wing": 3 / 4,
+}
+const HEALS = {
+    "recover": 1 / 2, "roost": 1 / 2, "soft-boiled": 1 / 2, "slack-off": 1 / 2, "milk-drink": 1 / 2, "heal-order": 1 / 2, "wish": 1 / 2,
+    "life-dew": 1 / 4, "jungle-healing": 1 / 4, "rest": 1, "lunar-blessing": 1 / 4,
+}
+// Synthesis, Morning Sun and Moonlight heal more in sun, less in other weather; Shore Up more in sand
+function weatherHeal(slug, weather) {
+    if (["synthesis", "morning-sun", "moonlight"].includes(slug)) return weather === "sun" ? 0.667 : weather ? 0.25 : 0.5
+    if (slug === "shore-up") return weather === "sand" ? 0.667 : 0.5
+    return null
+}
+
+// HP the user gets back from its move -> { min, max, minPct, maxPct, ooze? } or null. Big Root gives
+// 1.3× from draining moves (and Strength Sap). Liquid Ooze turns a drain into damage (ooze: true).
+export function healAmount(attacker, defender, move, summary, weather = null) {
+    const hp = attacker.stats[0]
+    const pct = (d) => Math.round((d / hp) * 1000) / 10
+    // Never more than its max HP (Liquid Ooze damage isn't capped the same way, but can't do more either)
+    const out = (lo, hi, extra = {}) => {
+        const [min, max] = [Math.min(lo, hp), Math.min(hi, hp)]
+        return { min, max, minPct: pct(min), maxPct: pct(max), ...extra }
+    }
+    const bigRoot = id(attacker.item) === "bigroot"
+    const rooted = (n) => (bigRoot ? applyMod(n, 5324) : n)
+    if ([attacker.ability, defender?.ability].some((a) => ["cloudnine", "airlock"].includes(id(a)))) weather = null
+
+    const share = DRAIN[move.slug]
+    if (share) {
+        if (!summary || summary.missed || summary.effectiveness === 0 || summary.disguise) return null
+        // Based on the HP the target actually loses
+        const of = (d) => rooted(Math.max(1, Math.round(Math.min(d, summary.hp) * share)))
+        return out(of(summary.min), of(summary.max), id(defender?.ability) === "liquidooze" ? { ooze: true } : {})
+    }
+    // Strength Sap: the target's Attack (after its stat stages)
+    if (move.slug === "strength-sap") {
+        if (!defender) return null
+        const n = rooted(stageStat(defender.stats[1], defender.boosts?.atk || 0))
+        return out(n, n, id(defender.ability) === "liquidooze" ? { ooze: true } : {})
+    }
+    // Weather heals use the games' 4096ths rounding; the rest round to the nearest HP (Wish rounds down)
+    const factor = weatherHeal(move.slug, weather)
+    if (factor) { const n = modify(hp, factor); return out(n, n) }
+    const fraction = HEALS[move.slug]
+    if (!fraction) return null
+    const n = Math.max(1, move.slug === "wish" ? Math.floor(hp * fraction) : Math.round(hp * fraction))
+    return out(n, n)
 }
 
 // Status: pokemon.burned / .paralyzed / .poisoned (one at a time). Facade, Guts, Marvel Scale, Hex and
@@ -420,12 +507,40 @@ function situationalPower(m, attacker, defender) {
 
 // gravity: Flying types, Levitate and Air Balloon lose their Ground immunity and touch the terrain.
 // wonderRoom: the defender's Defense and Sp. Def stats trade places (stat stages stay put).
+// Moves whose type depends on the user's form: Aura Wheel is Dark for Hangry Morpeko
+export function moveForUser(attacker, move) {
+    if (move?.slug === "aura-wheel" && attacker?.slug === "morpeko-hangry") return { ...move, type: "dark" }
+    return move
+}
+
+// Disguise (Mimikyu): the first hit that would damage it breaks the disguise instead, costing 1/8 of
+// its max HP. Mold Breaker and the like, and moves that ignore abilities, go straight through.
+const ABILITY_IGNORERS = new Set(["moldbreaker", "teravolt", "turboblaze", "neutralizinggas"])
+const IGNORES_ABILITIES = new Set(["sunsteel-strike", "moongeist-beam", "photon-geyser", "menacing-moonraze-maelstrom", "searing-sunraze-smash", "light-that-burns-the-sky"])
+const breaksDisguise = (attacker, defender, m) =>
+    !!defender.disguised && !ABILITY_IGNORERS.has(id(attacker.ability)) && !IGNORES_ABILITIES.has(m.slug)
+
+// Metronome (the item): each use of the same move in a row does 20% more, up to 2× (attacker.metronomeUses:
+// earlier uses in a row, 0 on the first)
+const METRONOME = [null, 4915, 5734, 6553, 7372, 8192]
+export const METRONOME_STEPS = METRONOME.length
+
 export function damageRolls(attacker, defender, move, {
     doubles = false, weather = null, terrain = null, screens = null, count = null, level = LEVEL, gravity = false, wonderRoom = false,
 } = {}) {
     if (!move) return null
+    move = moveForUser(attacker, move)
     const counted = countedMove(move, count, attacker)
     move = counted.move
+    // Hits with different power (Triple Axel): each worked out on its own, then added up
+    if (counted.powers) {
+        const options = { doubles, weather, terrain, screens, count, level, gravity, wonderRoom }
+        const each = counted.powers.map((power, k) =>
+            damageRolls(attacker, k ? { ...defender, disguised: false } : defender, { ...move, power, singleHit: true }, options))
+        const first = each[0]
+        if (!first || first.missed || first.effectiveness === 0) return first
+        return { ...first, rolls: first.rolls.map((_, r) => each.reduce((sum, e) => sum + e.rolls[r], 0)), hits: counted.hits }
+    }
     if (move.cat === "status") return null
     const physical = move.cat === "physical"
     const atkAbility = id(attacker.ability)
@@ -479,6 +594,9 @@ export function damageRolls(attacker, defender, move, {
         typed.boosted ? 4915 : null, abilityPower(atkAbility, m, basePower), itemPower(atkItem, m, physical),
         analytic ? 5325 : null, flareBoost ? 6144 : null, toxicBoost ? 6144 : null,
         attacker.helpingHand ? 6144 : null,   // an ally's Helping Hand: 1.5× power
+        // Knock Off: 1.5× power if the target holds an item it can lose. A Mega's Mega Stone can't be
+        // knocked off, so no boost against Megas (defender.megaStone).
+        m.slug === "knock-off" && defender.item && !defender.megaStone ? 6144 : null,
         atkAbility === "reckless" && (RECOIL[m.slug] || CRASH_MOVES.has(m.slug)) ? 4915 : null,
         solarHalved ? 2048 : null, sandForce ? 5325 : null, terrainPower(terrain, m, attacker, defender, gravity),
     ])
@@ -525,6 +643,7 @@ export function damageRolls(attacker, defender, move, {
         crit && atkAbility === "sniper" ? 6144 : null,
         screens?.friendGuard ? 3072 : null,   // an ally's Friend Guard: ¾ damage
         hiddenDamage(screens, m),
+        atkItem === "metronome" ? METRONOME[Math.min(attacker.metronomeUses || 0, METRONOME.length - 1)] : null,
     ])
     const finalMod = chain(finalMods)
 
@@ -543,6 +662,11 @@ export function damageRolls(attacker, defender, move, {
     }
     // Multi-hit moves (Beat Up): every hit rolls the same here, so the totals multiply
     const hits = counted.hits
+    // Disguise takes the first hit for 1/8 of max HP; any further hits of the same move land normally
+    if (breaksDisguise(attacker, defender, m)) {
+        const chip = tr(defender.stats[0] / 8)
+        return { rolls: rolls.map((d) => chip + d * (hits - 1)), effectiveness, stab, type: m.type, spreadHit, hits, power: basePower, crit, disguise: true }
+    }
     return { rolls: hits > 1 ? rolls.map((d) => d * hits) : rolls, effectiveness, stab, type: m.type, spreadHit, hits, power: basePower, crit }
 }
 

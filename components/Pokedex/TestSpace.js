@@ -4,13 +4,13 @@ import { buttonProps, cardStyle, SectionHeading, SectionLabel, Types, TypeBadge,
 import SearchPicker from "./SearchPicker";
 import StatPlanner from "./StatPlanner";
 import ItemPicker from "./ItemPicker";
-import { MenuDropDown } from "./FormSwitcher";
+import { MenuDropDown, battleForms, SWITCHED_TO } from "./FormSwitcher";
 import {
     DEFAULT_BUILD, MOVESET_SIZE, MOVE_TYPE_ORDER, TERRAINS, FieldPicker, StatStages, CountBox, CategoryBadge,
 } from "./PokemonModal";
 import { spriteUrl, displayName, chosenAbility, chosenItem, capitalize, CHAMPIONS_MOVE_BIT } from "../../constants/projects/pokedex/dexData";
 import { championsStats, NATURES } from "../../constants/projects/pokedex/statMath";
-import { WEATHERS, COUNTED_MOVES, damageSummary, moveTypeWith, recoilDamage, isGrounded, isResistBerry } from "../../constants/projects/pokedex/damageCalc";
+import { WEATHERS, METRONOME_STEPS, countRange, damageSummary, healAmount, moveTypeWith, moveForUser, recoilDamage, isGrounded, isResistBerry } from "../../constants/projects/pokedex/damageCalc";
 import { turnsToKO } from "../../constants/projects/pokedex/turnsToKO";
 
 // The Test Space tab: two Pokémon side by side with the battle conditions between them.
@@ -138,8 +138,9 @@ export default function TestSpace({ dex, isMobile }) {
         } catch {}
     }, [sides, field, screens, mobileSide, conditionsSide])
     const setSide = (i, change) => setSides((all) => all.map((s, j) => (j === i ? { ...s, ...change } : s)))
-    // Megas are left out of the search; each side switches to its Mega with the Form dropdown
-    const pokemonOptions = useMemo(() => dex.pokemon.filter((p) => !p.isMega).map((p) => ({ value: p.slug, label: p.label })), [dex])
+    // Megas and battle forms (Blade Aegislash, Hangry Morpeko...) are left out of the search; each
+    // side switches to them with the Form dropdown
+    const pokemonOptions = useMemo(() => dex.pokemon.filter((p) => !p.isMega && !SWITCHED_TO.has(p.slug)).map((p) => ({ value: p.slug, label: p.label })), [dex])
 
     // Each side as the damage calculator sees it
     const battlers = sides.map((s, i) => {
@@ -158,6 +159,8 @@ export default function TestSpace({ dex, isMobile }) {
             stats: championsStats(p.base, s.build.sp, s.build.nature),
             ability,
             item: seed ? null : item?.id,   // a used seed is gone
+            megaStone: !!p.isMega,   // a Mega holds its Mega Stone, which Knock Off can't remove
+            disguised: p.slug === "mimikyu-disguised" && ability === "disguise",   // its Disguise takes the first hit
             seed,
             burned: !!screens[i].burned,
             paralyzed: !!screens[i].paralyzed,
@@ -180,32 +183,43 @@ export default function TestSpace({ dex, isMobile }) {
             screens: screens[1 - i], count: sides[i].counts[move.slug],
         }
         const summary = defender ? damageSummary(attacker, defender, move, options) : null
-        const type = summary?.type || moveTypeWith(attacker.ability, move)
+        const type = summary?.type || moveTypeWith(attacker.ability, moveForUser(attacker, move))
         const recoil = summary ? recoilDamage(attacker, move, summary) : null
+        const heal = healAmount(attacker, defender, move, summary, field.weather)
         return {
-            summary, recoil, type, hasTarget: !!defender,
+            summary, recoil, heal, type, hasTarget: !!defender,
+            range: countRange(move.slug, attacker),   // hits of a multi-hit move (Skill Link narrows it), or Beat Up's count...
             stab: move.cat !== "status" && attacker.types.includes(type),
             ttk: summary ? estimateTurns(attacker, defender, move, options, summary) : null,
         }
     }
 
     // Turns to KO with the lowest and highest rolls. A resist berry or Multiscale only softens the first
-    // hit, so the hits after it are worked out without them.
+    // hit, and Knock Off only gets its item boost once, so the hits after it are worked out without them.
     const estimateTurns = (attacker, defender, move, options, summary) => {
         if (summary.missed || summary.effectiveness === 0 || !summary.max) return null
         const shield = ["multiscale", "shadow-shield"].includes(defender.ability)
         const berry = isResistBerry(defender.item)
-        const later = shield || berry
-            ? damageSummary(attacker, { ...defender, item: berry ? null : defender.item, ability: shield ? null : defender.ability }, move, options)
-            : summary
+        // Knock Off: the item (and Knock Off's boost for it) is gone after the first hit, unless Sticky Hold
+        const knocksOff = move.slug === "knock-off" && !!defender.item && !defender.megaStone && defender.ability !== "sticky-hold"
+        // Disguise: only the first hit is soaked up; it's busted for the rest
+        const disguise = !!summary.disguise
+        const laterTarget = shield || berry || knocksOff || disguise
+            ? { ...defender, item: berry || knocksOff ? null : defender.item, ability: shield ? null : defender.ability, disguised: false }
+            : defender
+        // Metronome: each use in a row does 20% more (up to 2×), so every later turn hits harder
+        const metronome = attacker.item === "metronome"
+        const later = metronome
+            ? Array.from({ length: METRONOME_STEPS - 1 }, (_, k) => damageSummary({ ...attacker, metronomeUses: k + 1 }, laterTarget, move, options))
+            : laterTarget === defender ? summary : damageSummary(attacker, laterTarget, move, options)
         const sideOf = screens[battlers.indexOf(defender)]
         const target = {
             hp: defender.stats[0], types: defender.types, item: defender.item, ability: defender.ability,
             burned: !!sideOf.burned, poisoned: !!sideOf.poisoned, paralyzed: !!sideOf.paralyzed, grounded: isGrounded(defender, field.gravity),
         }
         const run = (roll) => turnsToKO({
-            target, first: summary[roll], later: later[roll], hits: summary.hits || 1,
-            field: { weather: field.weather, terrain: field.terrain }, superEffective: summary.effectiveness > 1,
+            target, first: summary[roll], later: Array.isArray(later) ? later.map((l) => l[roll]) : later[roll], hits: summary.hits || 1,
+            field: { weather: field.weather, terrain: field.terrain }, superEffective: summary.effectiveness > 1, knocksOff,
         })
         return { fast: run("max"), slow: run("min") }
     }
@@ -228,7 +242,13 @@ export default function TestSpace({ dex, isMobile }) {
     )
 
     // Tab names for the two sides; the same Pokémon on both sides gets numbered so the tabs stay apart
-    const names = [0, 1].map((i) => (battlers[i] ? displayName(battlers[i].p) : SIDE_NAMES[i]))
+    // A Mega goes by its name without "Mega" here: "Garchomp", "Charizard", "Tatsugiri (Droopy)"
+    const tabName = (p) => {
+        if (!p.isMega) return displayName(p)
+        const form = (p.form || "").replace(/\bMega( [XYZ])?\b/, "").trim()
+        return form ? `${p.name} (${form})` : p.name
+    }
+    const names = [0, 1].map((i) => (battlers[i] ? tabName(battlers[i].p) : SIDE_NAMES[i]))
     const sideTitle = (i) => (names[0] === names[1] ? `${names[i]} (${i + 1})` : names[i])
 
     const conditions = (
@@ -372,9 +392,9 @@ function Combatant({ title, dex, side, options, onPick, onClear, onChange, damag
         return [...legal].map((idx) => ({ value: idx, label: dex.moves[idx]?.name })).filter((o) => o.label).sort((x, y) => x.label.localeCompare(y.label))
     }, [p, dex])
     const ability = p ? chosenAbility(p, dex, build) : null
-    // Form: the base Pokémon and its Megas (regional and other forms are picked in the search)
-    const baseSlug = p ? p.slug.replace(/-mega(-.*)?$/, "") : null
-    const forms = p ? dex.pokemon.filter((f) => f.slug === baseSlug || (f.isMega && f.slug.startsWith(`${baseSlug}-mega`))) : []
+    // Form: the base Pokémon and its Megas, weather forms, or battle forms (regional and other forms
+    // are picked in the search)
+    const forms = p ? battleForms(dex, p, { swaps: true }) : []
 
     return (
         <div style={{ ...cardStyle, padding: 16, display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
@@ -406,7 +426,7 @@ function Combatant({ title, dex, side, options, onPick, onClear, onChange, damag
                                         style={fieldStyle}
                                     />
                                 ) : (
-                                    <span style={{ fontSize: 13, color: muted }}>No Mega Evolution</span>
+                                    <span style={{ fontSize: 13, color: muted }}>No other forms</span>
                                 )}
                             </Labeled>
                             <Labeled label="Ability">
@@ -429,7 +449,7 @@ function Combatant({ title, dex, side, options, onPick, onClear, onChange, damag
                             )}
                             <Labeled label="Item">
                                 {p.isMega ? (
-                                    <span style={{ fontSize: 13, color: muted }}>Mega Evolutions can't hold an item.</span>
+                                    <span style={{ fontSize: 13, color: muted }}>Holds its Mega Stone</span>
                                 ) : (
                                     <>
                                         <ItemPicker dex={dex} item={chosenItem(p, dex, build)} onChange={(item) => setBuild({ ...build, item })} />
@@ -508,7 +528,7 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
             result = (
                 <>
                     <span style={{ fontWeight: 800, fontSize: 14 }}>{range(r.minPct, r.maxPct, "%")}</span>
-                    <span style={{ fontSize: 12, color: muted }}>{range(r.min, r.max)}{r.blocked ? " · blocked" : r.missed ? " · misses" : ""}{r.spreadHit ? " · spread" : ""}{r.hits > 1 ? ` · ${r.hits} hits` : ""}</span>
+                    <span style={{ fontSize: 12, color: muted }}>{range(r.min, r.max)}{r.blocked ? " · blocked" : r.missed ? " · misses" : r.disguise ? " · breaks Disguise" : ""}{r.spreadHit ? " · spread" : ""}{r.hits > 1 ? ` · ${r.hits} hits` : ""}</span>
                 </>
             )
         }
@@ -532,7 +552,7 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
                             </Hint>
                         )}
                     </span>
-                    {COUNTED_MOVES[move.slug] && <CountBox slug={move.slug} value={count ?? COUNTED_MOVES[move.slug].min} onChange={onCount} />}
+                    {damage?.range && <CountBox slug={move.slug} range={damage.range} value={Math.min(damage.range.max, Math.max(damage.range.min, count ?? damage.range.start))} onChange={onCount} />}
                 </div>
                 <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
                     {damage?.recoil && (
@@ -542,6 +562,15 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
                                 <span style={{ fontWeight: 800 }}>{range(damage.recoil.minPct, damage.recoil.maxPct, "%")}</span>
                             </span>
                             <span style={{ fontSize: 12, color: muted }}>{range(damage.recoil.min, damage.recoil.max)}</span>
+                        </div>
+                    )}
+                    {damage?.heal && (
+                        <div title={damage.heal.ooze ? "Liquid Ooze: the user loses this instead" : "HP the user gets back"} style={{ ...numbers, minWidth: 70 }}>
+                            <span style={{ fontSize: 14, color: damage.heal.ooze ? RECOIL_COLOR : HEAL_COLOR }}>
+                                <span style={{ fontSize: 12, fontWeight: 600 }}>{damage.heal.ooze ? "Liquid Ooze " : "Heals "}</span>
+                                <span style={{ fontWeight: 800 }}>{range(damage.heal.minPct, damage.heal.maxPct, "%")}</span>
+                            </span>
+                            <span style={{ fontSize: 12, color: muted }}>{range(damage.heal.min, damage.heal.max)}</span>
                         </div>
                     )}
                     {result && <div style={{ ...numbers, minWidth: 88 }}>{result}</div>}
@@ -559,6 +588,7 @@ const turnsLabel = ({ fast, slow }) => {
     return fast === slow ? show(fast) : `${show(fast)}–${show(slow)}`
 }
 const SEED_COLOR = "#1f7a4a"
+const HEAL_COLOR = SEED_COLOR
 // A right-aligned % with the HP number underneath
 const numbers = { display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, textAlign: "right", whiteSpace: "nowrap" }
 

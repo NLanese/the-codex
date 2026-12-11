@@ -399,16 +399,17 @@ export function StatStages({ stages, onChange }) {
 
 // Number box for moves that depend on a count (Beat Up's hits, Last Respects' fainted allies,
 // Rage Fist's times hit). Valid numbers apply as you type; anything else resets to the minimum.
-export function CountBox({ slug, value, onChange }) {
-    const rule = COUNTED_MOVES[slug]
+// range: { label, min, max, start } (countRange), for when the Pokémon changes it (Skill Link)
+export function CountBox({ slug, value, onChange, range }) {
+    const rule = range || COUNTED_MOVES[slug]
     const [draft, setDraft] = useState(null)
     const typed = (text) => {
         setDraft(text)
-        const n = parseCount(slug, text)
+        const n = parseCount(slug, text, rule)
         if (n !== null) onChange(n)
     }
     const finish = () => {
-        if (draft !== null && parseCount(slug, draft) === null) onChange(rule.min)
+        if (draft !== null && parseCount(slug, draft, rule) === null) onChange(rule.start ?? rule.min)
         setDraft(null)
     }
     const input = { width: 46, height: 32, boxSizing: "border-box", textAlign: "center", fontFamily: font, fontSize: 14, fontWeight: 700, color: text, border: `1px solid ${line}`, borderRadius: 8, backgroundColor: card, margin: 0, padding: 0 }
@@ -429,7 +430,7 @@ export function CountBox({ slug, value, onChange }) {
                 inputStyle={input}
                 focusedInputStyle={{ ...input, border: `1px solid ${ink}` }}
             />
-            <span style={{ fontSize: 13, fontWeight: 600, color: text, whiteSpace: "nowrap" }}>{rule.label} <span style={{ color: muted, fontWeight: 500 }}>({rule.min}–{rule.max})</span></span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: text, whiteSpace: "nowrap" }}>{rule.label} <span style={{ color: muted, fontWeight: 500 }}>({rule.min === rule.max ? rule.min : `${rule.min}–${rule.max}`})</span></span>
         </span>
     )
 }
@@ -787,7 +788,7 @@ export default function PokemonModal({
                                     </div>
                                     <SectionLabel>Held item</SectionLabel>
                                     {p.isMega ? (
-                                        <div style={{ fontSize: 13, color: muted, lineHeight: 1.4 }}>Mega Evolutions can't hold an item.</div>
+                                        <div style={{ fontSize: 13, color: muted, lineHeight: 1.4 }}>Holds its Mega Stone</div>
                                     ) : (
                                         <ItemPicker dex={dex} item={chosenItem(p, dex, build)} onChange={(item) => onBuild(p.key, { ...build, item })} />
                                     )}
@@ -908,7 +909,7 @@ export default function PokemonModal({
                                         {COUNTED_MOVES[move.slug] && (
                                             <CountBox
                                                 slug={move.slug}
-                                                value={counts[`${p.key}|${move.slug}`] ?? COUNTED_MOVES[move.slug].min}
+                                                value={counts[`${p.key}|${move.slug}`] ?? COUNTED_MOVES[move.slug].start ?? COUNTED_MOVES[move.slug].min}
                                                 onChange={(n) => setCounts((all) => ({ ...all, [`${p.key}|${move.slug}`]: n }))}
                                             />
                                         )}

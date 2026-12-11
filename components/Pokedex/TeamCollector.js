@@ -337,7 +337,7 @@ function Member({ dex, member, onRemove, onOpen, onSwitch, onTest }) {
                         </div>
                         {p && (
                             <div {...own} style={{ cursor: "default" }}>
-                                <FormSwitcher dex={dex} pokemon={p} onSwitch={onSwitch} />
+                                <FormSwitcher dex={dex} pokemon={p} onSwitch={onSwitch} battleOnly />
                             </div>
                         )}
                     </div>

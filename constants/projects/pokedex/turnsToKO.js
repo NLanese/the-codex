@@ -13,6 +13,9 @@
 //     poison (−1/8). Toxic Orb badly poisons and Flame Orb burns at the end of the first turn (bad poison
 //     does 1/16, then 2/16...). Poison Heal turns poison of either kind into +1/8 a turn.
 //   - Magic Guard: no end-of-turn damage.
+//   - Knock Off (knocksOff): after the first hit, and after anything that hit set off (a berry, Focus Sash),
+//     the item is gone for the rest of the fight, unless the target has Sticky Hold. Pass the damage
+//     without the item's boost as `later`.
 // Not counted: Focus Band, accuracy, the target's own moves.
 
 const MAX_TURNS = 10
@@ -21,13 +24,14 @@ const id = (slug) => String(slug || "").replace(/-/g, "")
 const LOW_BERRIES = new Set(["figyberry", "wikiberry", "magoberry", "aguavberry", "iapapaberry"])
 
 // target: { hp, types, item, ability, burned, poisoned, paralyzed, grounded }
-// first / later: damage per use of the move (later defaults to first); hits: hits per use
+// first / later: damage per use of the move (later defaults to first; a list gives turns 2, 3... in order,
+// its last entry repeating, as Metronome's growing boost does); hits: hits per use
 // field: { weather, terrain }; superEffective: the move is super effective on the target
 // -> number of turns, or null if it doesn't KO within MAX_TURNS
-export function turnsToKO({ target, first, later = first, hits = 1, field = {}, superEffective = false }) {
+export function turnsToKO({ target, first, later = first, hits = 1, field = {}, superEffective = false, knocksOff = false }) {
     const max = target.hp
     if (!max || first <= 0) return null
-    const item = id(target.item)
+    let item = id(target.item)
     const ability = id(target.ability)
     const magicGuard = ability === "magicguard"
     const poisonHeal = ability === "poisonheal"
@@ -43,7 +47,7 @@ export function turnsToKO({ target, first, later = first, hits = 1, field = {}, 
 
     for (let turn = 1; turn <= MAX_TURNS; turn++) {
         // The hit
-        const damage = turn === 1 ? first : later
+        const damage = turn === 1 ? first : Array.isArray(later) ? later[Math.min(turn - 2, later.length - 1)] : later
         const fromFull = hp === max
         const endure = hits <= 1 && fromFull && (sash || ability === "sturdy")
         if (endure && damage >= hp) {
@@ -60,6 +64,13 @@ export function turnsToKO({ target, first, later = first, hits = 1, field = {}, 
         else if (LOW_BERRIES.has(berry) && hp <= max / 4) { hp += Math.floor(max / 3); berry = null }
         else if (berry === "enigmaberry" && superEffective) { hp += Math.floor(max / 4); berry = null }
         hp = Math.min(hp, max)
+
+        // Knock Off takes whatever's left of the item
+        if (knocksOff && item && id(target.ability) !== "stickyhold") {
+            item = null
+            berry = null
+            sash = false
+        }
 
         // End of the turn
         const types = target.types || []
