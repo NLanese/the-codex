@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { OstrichButton, OstrichSelectionBox, OstrichTabBar } from "@ostrich_development/ostrich-components";
+import { OstrichButton, OstrichTabBar } from "@ostrich_development/ostrich-components";
 import { buttonProps, tabBarProps, cardStyle, SectionHeading, SectionLabel, Types, TypeBadge, ink, lime, muted, text, line, card, font } from "./pokedexTheme";
 import SearchPicker from "./SearchPicker";
 import StatPlanner from "./StatPlanner";
@@ -16,6 +16,18 @@ import { WEATHERS, COUNTED_MOVES, damageSummary, moveTypeWith, recoilDamage } fr
 // Each learned move shows the damage it does to the other Pokémon.
 //
 // A side: { slug, build, boosts, counts ({ moveSlug: number } for moves like Beat Up) }
+// Terrain Seeds: used up as soon as their terrain is on, raising one stat a stage
+const SEEDS = {
+    electricseed: { terrain: "electric", stat: "def" },
+    grassyseed: { terrain: "grassy", stat: "def" },
+    mistyseed: { terrain: "misty", stat: "spd" },
+    psychicseed: { terrain: "psychic", stat: "spd" },
+}
+// The seed this Pokémon used, or null
+const usedSeed = (item, terrain) => (item && SEEDS[item.id]?.terrain === terrain ? { item, ...SEEDS[item.id] } : null)
+// Stat stages with a used seed's boost added (stages run from -6 to +6)
+const withSeed = (boosts, seed) => (seed ? { ...boosts, [seed.stat]: Math.min(6, (boosts[seed.stat] || 0) + 1) } : boosts)
+
 const emptySide = () => ({ slug: null, build: DEFAULT_BUILD, boosts: {}, counts: {}, shiftedType: null })
 
 // The Pokémon's type right now: Soaked (Water) or Neutralized (Normal) first, then a Protean/Libero
@@ -29,6 +41,7 @@ function currentTypes(p, ability, side, conditions) {
 // Each side's conditions: its screens, when it moved, burn or paralysis, an ally's Friend Guard, and
 // whether it's hidden mid-Dive, Dig or Fly
 const SIDE_CONDITIONS = [
+    ["crit", "Critical hit"],   // this side's moves land critical hits
     ["reflect", "Reflect"], ["lightScreen", "Light Screen"], ["auroraVeil", "Aurora Veil"],
     ["movedFirst", "Moved first"], ["movedLast", "Moved last"], ["burned", "Burned"], ["paralyzed", "Is paralyzed"],
     ["friendGuard", "Friendguarded"],   // an ally with Friend Guard (Maushold): ¾ damage taken
@@ -37,7 +50,7 @@ const SIDE_CONDITIONS = [
 ]
 // Conditions that can't be on together: ticking one unticks the others in its group
 const EXCLUSIVE = [["movedFirst", "movedLast"], ["burned", "paralyzed"], ["underwater", "underground", "airborne"], ["soaked", "neutralized"]]
-// Protean and Libero change the Pokémon's type to the move it uses
+// Protean and Libero change the Pokémon's type: they get a Type picker, and STAB follows the type picked
 const TYPE_SHIFTERS = new Set(["protean", "libero"])
 const othersOff = (key) => Object.fromEntries((EXCLUSIVE.find((g) => g.includes(key)) || []).filter((k) => k !== key).map((k) => [k, false]))
 const SIDE_NAMES = ["Pokémon 1", "Pokémon 2"]
@@ -117,17 +130,21 @@ export default function TestSpace({ dex, isMobile }) {
         const p = s.slug && dex.bySlug.get(s.slug)
         if (!p) return null
         const ability = dex.abilities[chosenAbility(p, dex, s.build)]?.slug
+        const item = chosenItem(p, dex, s.build)
+        const seed = usedSeed(item, field.terrain)
         return {
             p,
             slug: p.slug,
             types: currentTypes(p, ability, s, screens[i]),
             base: p.base,
-            boosts: s.boosts,
+            boosts: withSeed(s.boosts, seed),
             stats: championsStats(p.base, s.build.sp, s.build.nature),
             ability,
-            item: chosenItem(p, dex, s.build)?.id,
+            item: seed ? null : item?.id,   // a used seed is gone
+            seed,
             burned: !!screens[i].burned,
             paralyzed: !!screens[i].paralyzed,
+            crit: !!screens[i].crit,
             order: screens[i].movedFirst ? "first" : screens[i].movedLast ? "last" : null,
         }
     })
@@ -147,7 +164,7 @@ export default function TestSpace({ dex, isMobile }) {
             : null
         const type = summary?.type || moveTypeWith(attacker.ability, move)
         const recoil = summary ? recoilDamage(attacker, move, summary) : null
-        return { summary, recoil, type, hasTarget: !!battlers[1 - i], stab: move.cat !== "status" && (attacker.types.includes(type) || TYPE_SHIFTERS.has(String(attacker.ability).replace(/-/g, ""))) }
+        return { summary, recoil, type, hasTarget: !!battlers[1 - i], stab: move.cat !== "status" && attacker.types.includes(type) }
     }
 
     const sideColumn = (i) => (
@@ -162,6 +179,7 @@ export default function TestSpace({ dex, isMobile }) {
             onChange={(change) => setSide(i, change)}
             damageOf={(move) => damageOf(i, move)}
             types={battlers[i]?.types}
+            seed={battlers[i]?.seed}
         />
     )
 
@@ -176,9 +194,11 @@ export default function TestSpace({ dex, isMobile }) {
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <FieldPicker options={WEATHERS} none="No weather" value={field.weather} onChange={(weather) => setField((f) => ({ ...f, weather }))} />
                 <FieldPicker options={TERRAINS} none="No terrain" value={field.terrain} onChange={(terrain) => setField((f) => ({ ...f, terrain }))} />
-                <Check label="Doubles" on={field.doubles} onToggle={() => setField((f) => ({ ...f, doubles: !f.doubles }))} />
-                <Check label="Gravity" on={field.gravity} onToggle={() => setField((f) => ({ ...f, gravity: !f.gravity }))} />
-                <Check label="Wonder Room" on={field.wonderRoom} onToggle={() => setField((f) => ({ ...f, wonderRoom: !f.wonderRoom }))} />
+                <div style={chipGrid}>
+                    <Check label="Doubles" on={field.doubles} onToggle={() => setField((f) => ({ ...f, doubles: !f.doubles }))} />
+                    <Check label="Gravity" on={field.gravity} onToggle={() => setField((f) => ({ ...f, gravity: !f.gravity }))} />
+                    <Check label="Wonder Room" on={field.wonderRoom} onToggle={() => setField((f) => ({ ...f, wonderRoom: !f.wonderRoom }))} />
+                </div>
             </div>
             <SectionLabel>Each side</SectionLabel>
             <OstrichTabBar
@@ -189,7 +209,7 @@ export default function TestSpace({ dex, isMobile }) {
                 tabs={[0, 1].map((i) => ({ title: sideTitle(i), onClick: () => setConditionsSide(i) }))}
                 value={sideTitle(conditionsSide)}
             />
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10 }}>
+            <div style={{ ...chipGrid, marginTop: 10 }}>
                 {SIDE_CONDITIONS.map(([key, label]) => (
                     <Check
                         key={key}
@@ -247,26 +267,25 @@ function Labeled({ label, children }) {
     )
 }
 
-// A checkbox row
+// Conditions sit two to a row
+const chipGrid = { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6 }
+
+// A condition as a rounded box you click to turn on (filled) or off (outlined)
 function Check({ label, on, onToggle }) {
+    const look = buttonProps(on ? "dark" : "light", { width: "100%", height: "100%", minHeight: 36, padding: "6px 8px", fontSize: 12, borderRadius: 10, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center" })
     return (
-        <OstrichSelectionBox
-            option={label}
-            selected={on}
-            singleOption={false}
-            markerType="box"
-            onSelect={onToggle}
-            style={{ alignItems: "center" }}
-            markerAreaStyle={{ height: "auto" }}
-            markerStyle={{ width: 18, height: 18, minWidth: 18, minHeight: 18, margin: 0, padding: 0, borderRadius: 5, borderWidth: 1.5, borderColor: "#b9bfd3", backgroundColor: card }}
-            selectedMarkerStyle={{ backgroundColor: ink, borderColor: ink }}
-            labelStyle={{ fontFamily: font, fontSize: 13, fontWeight: 600, color: text, margin: 0, paddingLeft: 8 }}
+        <OstrichButton
+            {...look}
+            labelStyle={{ ...look.labelStyle, color: on ? lime : text, whiteSpace: "normal", textAlign: "center", lineHeight: 1.2 }}
+            label={label}
+            aria-pressed={on}
+            onClick={onToggle}
         />
     )
 }
 
 // One side: search for a Pokémon, then its picture, name, form, ability and item, its moves, stat stages, and stat points
-function Combatant({ title, dex, side, options, onPick, onClear, onChange, damageOf, types }) {
+function Combatant({ title, dex, side, options, onPick, onClear, onChange, damageOf, types, seed }) {
     const p = side.slug ? dex.bySlug.get(side.slug) : null
     const build = side.build
     const setBuild = (b) => onChange({ build: b })
@@ -340,7 +359,10 @@ function Combatant({ title, dex, side, options, onPick, onClear, onChange, damag
                                 {p.isMega ? (
                                     <span style={{ fontSize: 13, color: muted }}>Mega Evolutions can't hold an item.</span>
                                 ) : (
-                                    <ItemPicker dex={dex} item={chosenItem(p, dex, build)} onChange={(item) => setBuild({ ...build, item })} />
+                                    <>
+                                        <ItemPicker dex={dex} item={chosenItem(p, dex, build)} onChange={(item) => setBuild({ ...build, item })} />
+                                        {seed && <div style={{ marginTop: 6, fontSize: 13, fontWeight: 700, color: SEED_COLOR }}>{seed.item.name} used!</div>}
+                                    </>
                                 )}
                             </Labeled>
                         </div>
@@ -365,9 +387,8 @@ function Combatant({ title, dex, side, options, onPick, onClear, onChange, damag
                     </div>
 
                     <SectionLabel>Stat stages</SectionLabel>
-                    {/* The move search sits beside the stat stages when there's room, and drops below on narrow screens */}
+                    {/* The move search on the left, stat stages on the right; the stages drop below on narrow screens */}
                     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "12px 16px" }}>
-                        <StatStages stages={side.boosts} onChange={(boosts) => onChange({ boosts })} />
                         <div style={{ flex: "1 1 140px", minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
                             <span style={{ fontSize: 12, fontWeight: 700, color: muted }}>Add move</span>
                             {moveOptions.length === 0 ? (
@@ -383,6 +404,11 @@ function Combatant({ title, dex, side, options, onPick, onClear, onChange, damag
                                 <span style={{ fontSize: 13, color: muted }}>Moveset full ({MOVESET_SIZE}/{MOVESET_SIZE})</span>
                             )}
                         </div>
+                        {/* Shows the stages with a used seed's boost; what's saved is the stages without it */}
+                        <StatStages
+                            stages={withSeed(side.boosts, seed)}
+                            onChange={(shown) => onChange({ boosts: seed ? { ...shown, [seed.stat]: Math.max(-6, (shown[seed.stat] || 0) - 1) } : shown })}
+                        />
                     </div>
 
                     <div style={{ marginTop: 8 }}>
@@ -423,6 +449,7 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
                         <CategoryBadge cat={move.cat} />
                         {damage?.stab && <Token>STAB</Token>}
                         {r && EFFECTIVENESS[r.effectiveness] && <Token {...EFFECTIVENESS[r.effectiveness]} />}
+                        {r?.crit && r.effectiveness !== 0 && <Token title="Critical hit" bg="#fff1c2" fg="#8a5a00">Crit</Token>}
                     </span>
                     {COUNTED_MOVES[move.slug] && <CountBox slug={move.slug} value={count ?? COUNTED_MOVES[move.slug].min} onChange={onCount} />}
                 </div>
@@ -445,6 +472,7 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
 }
 
 const RECOIL_COLOR = "#c2410c"
+const SEED_COLOR = "#1f7a4a"
 // A right-aligned % with the HP number underneath
 const numbers = { display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, textAlign: "right", whiteSpace: "nowrap" }
 

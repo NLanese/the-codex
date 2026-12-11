@@ -64,7 +64,8 @@ export default function SearchPicker({
                 style={{ width: "100%", minHeight: 40, padding: 0, boxSizing: "border-box", border: `1px solid ${line}`, borderRadius: 8, backgroundColor: card }}
                 labelAreaStyle={{ boxSizing: "border-box", padding: "0 10px" }}
                 menuContainerStyle={{ left: 0 }}
-                inputStyle={{ fontFamily: font, fontSize: 15, color: text, textAlign: "left" }}
+                // Fill the box (Ostrich's input is a fixed 240px, which spills out of narrow boxes)
+                inputStyle={{ fontFamily: font, fontSize: 15, color: text, textAlign: "left", width: "100%", minWidth: 0, boxSizing: "border-box" }}
                 labelStyle={{ textAlign: "left", fontWeight: 500 }}
                 activeStyle={{ backgroundColor: card, borderRadius: 8 }}
                 drawerStyle={{ textAlign: "left", backgroundColor: card, borderColor: line }}

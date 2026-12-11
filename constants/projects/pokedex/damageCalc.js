@@ -3,7 +3,7 @@
 // Covers: the base formula, the random roll (85-100%), STAB, type effectiveness, and the
 // abilities and held items below that change damage, Doubles spread damage, weather and stat
 // stages (with Unaware), terrain, screens, Friend Guard, Dig/Dive/Fly targets, burns, paralysis, Speed
-// (Electro Ball, Gyro Ball), move order, Gravity, Wonder Room and Protean. Not yet: critical hits.
+// (Electro Ball, Gyro Ball), move order, Gravity, Wonder Room and critical hits.
 
 import { defensiveMatchups } from "./typeChart"
 
@@ -370,6 +370,13 @@ function speedPower(move, attacker, defender, weather) {
     return null
 }
 
+// Critical hits: attacker.crit, or moves that always crit. Battle Armor and Shell Armor stop them.
+const ALWAYS_CRIT = new Set(["frost-breath", "storm-throw", "wicked-blow", "surging-strikes", "flower-trick", "zippy-zap"])
+function isCrit(attacker, defender, move) {
+    const blocked = ["battlearmor", "shellarmor"].includes(id(defender.ability))
+    return !blocked && (!!attacker.crit || ALWAYS_CRIT.has(move.slug))
+}
+
 // Move order (attacker.order: "first" | "last") and status that change power
 const DOUBLED_MOVING_LAST = new Set(["payback", "revenge", "avalanche"])   // Revenge/Avalanche: assumes the target hit it first
 const DOUBLED_MOVING_FIRST = new Set(["bolt-beak", "fishious-rend"])
@@ -448,8 +455,14 @@ export function damageRolls(attacker, defender, move, {
     const atkMods = keep([abilityAttack(atkAbility, m, physical), itemAttack(atkItem, physical, attacker), abilityAttackTaken(defAbility, m), solarPower ? 6144 : null, guts ? 6144 : null])
     const defMods = keep([abilityDefense(defAbility, physical), itemDefense(defItem, physical), marvelScale ? 6144 : null])
     // Stat stages first (Unaware ignores the other Pokémon's), then the modifiers
-    const atkStage = defAbility === "unaware" ? 0 : attacker.boosts?.[physical ? "atk" : "spa"] || 0
-    const defStage = atkAbility === "unaware" ? 0 : defender.boosts?.[physical ? "def" : "spd"] || 0
+    // A critical hit ignores the stat stages that would hurt the attacker (its drops, the target's boosts)
+    const crit = isCrit(attacker, defender, m)
+    let atkStage = defAbility === "unaware" ? 0 : attacker.boosts?.[physical ? "atk" : "spa"] || 0
+    let defStage = atkAbility === "unaware" ? 0 : defender.boosts?.[physical ? "def" : "spd"] || 0
+    if (crit) {
+        atkStage = Math.max(0, atkStage)
+        defStage = Math.min(0, defStage)
+    }
     const atk = applyMod(stageStat(attacker.stats[physical ? 1 : 3], atkStage), chain(atkMods))
     // Sandstorm: Rock types get 1.5× Sp. Def. Snow: Ice types get 1.5× Defense.
     const defIndex = physical !== wonderRoom ? 2 : 4   // Wonder Room swaps which stat each category hits
@@ -465,13 +478,15 @@ export function damageRolls(attacker, defender, move, {
     if (spreadHit) base = applyMod(base, 3072)   // spread moves do 0.75× in Doubles
     const weatherMod = weatherDamage(weather, m)
     if (weatherMod) base = applyMod(base, weatherMod)
-    // Protean and Libero turn the user into the move's type before it hits
-    const stab = attacker.types.includes(m.type) || atkAbility === "protean" || atkAbility === "libero"
+    if (crit) base = tr(base * 1.5)
+    // STAB from the attacker's current types (a Protean/Libero Pokémon's are whatever type it's set to)
+    const stab = attacker.types.includes(m.type)
     const stabMod = stab ? (atkAbility === "adaptability" ? 8192 : 6144) : null
     const finalMods = keep([
         abilityDamage(atkAbility, effectiveness), itemDamage(atkItem, effectiveness),
         abilityDamageTaken(defAbility, m, effectiveness, physical), itemDamageTaken(defItem, m, effectiveness),
-        screenDamage(screens, physical, doubles, atkAbility, m),
+        crit ? null : screenDamage(screens, physical, doubles, atkAbility, m),   // crits go through screens
+        crit && atkAbility === "sniper" ? 6144 : null,
         screens?.friendGuard ? 3072 : null,   // an ally's Friend Guard: ¾ damage
         hiddenDamage(screens, m),
     ])
@@ -492,7 +507,7 @@ export function damageRolls(attacker, defender, move, {
     }
     // Multi-hit moves (Beat Up): every hit rolls the same here, so the totals multiply
     const hits = counted.hits
-    return { rolls: hits > 1 ? rolls.map((d) => d * hits) : rolls, effectiveness, stab, type: m.type, spreadHit, hits, power: basePower }
+    return { rolls: hits > 1 ? rolls.map((d) => d * hits) : rolls, effectiveness, stab, type: m.type, spreadHit, hits, power: basePower, crit }
 }
 
 // Summary for display: damage range and % of the defender's HP
