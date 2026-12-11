@@ -299,6 +299,17 @@ const HITS_HIDDEN = {
     underwater: new Set(["surf", "whirlpool"]),
     airborne: new Set(["gust", "twister"]),
 }
+// Everything else misses a hidden target, except these (at normal damage) and anything with No Guard
+const REACHES_HIDDEN = {
+    underground: new Set(["earthquake", "magnitude", "fissure"]),
+    underwater: new Set(["surf", "whirlpool"]),
+    airborne: new Set(["gust", "twister", "thunder", "hurricane", "sky-uppercut", "smack-down", "thousand-arrows"]),
+}
+function missesHidden(screens, move, atkAbility, defAbility) {
+    if (atkAbility === "noguard" || defAbility === "noguard") return false
+    const where = Object.keys(REACHES_HIDDEN).find((w) => screens?.[w])
+    return !!where && !REACHES_HIDDEN[where].has(move.slug)
+}
 const hiddenDamage = (screens, move) =>
     Object.keys(HITS_HIDDEN).some((where) => screens?.[where] && HITS_HIDDEN[where].has(move.slug)) ? 8192 : null
 
@@ -333,7 +344,7 @@ export function recoilDamage(attacker, move, summary) {
         return { min: cost, max: cost, minPct: pct(cost), maxPct: pct(cost) }
     }
     const share = RECOIL[move.slug]
-    if (!share || ability === "rockhead" || !summary || summary.effectiveness === 0) return null
+    if (!share || ability === "rockhead" || !summary || summary.missed || summary.effectiveness === 0) return null
     // Based on the HP the target actually loses, so overkill damage adds no recoil
     const of = (d) => Math.max(1, Math.round(Math.min(d, summary.hp) * share))
     return { min: of(summary.min), max: of(summary.max), minPct: pct(of(summary.min)), maxPct: pct(of(summary.max)) }
@@ -421,6 +432,9 @@ export function damageRolls(attacker, defender, move, {
     // Type-changing abilities (Pixilate, Liquid Voice, Normalize...) act first
     const typed = abilityMoveType(atkAbility, moved)
     const m = { ...moved, type: typed.type, tags: move.tags || [] }
+
+    // A target mid-Dig, Dive or Fly can only be hit by a few moves
+    if (missesHidden(screens, m, atkAbility, defAbility)) return { rolls: Array(16).fill(0), effectiveness: null, missed: true, type: m.type }
 
     // Under Gravity a Flying type takes Ground moves as if it had only its other type
     const grounding = gravity && m.type === "ground"

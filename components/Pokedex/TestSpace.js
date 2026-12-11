@@ -449,7 +449,7 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
             result = (
                 <>
                     <span style={{ fontWeight: 800, fontSize: 14 }}>{range(r.minPct, r.maxPct, "%")}</span>
-                    <span style={{ fontSize: 12, color: muted }}>{range(r.min, r.max)}{r.spreadHit ? " · spread" : ""}{r.hits > 1 ? ` · ${r.hits} hits` : ""}</span>
+                    <span style={{ fontSize: 12, color: muted }}>{range(r.min, r.max)}{r.missed ? " · misses" : ""}{r.spreadHit ? " · spread" : ""}{r.hits > 1 ? ` · ${r.hits} hits` : ""}</span>
                 </>
             )
         }
@@ -465,7 +465,7 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
                         <CategoryBadge cat={move.cat} />
                         {damage?.stab && <Token>STAB</Token>}
                         {r && EFFECTIVENESS[r.effectiveness] && <Token {...EFFECTIVENESS[r.effectiveness]} />}
-                        {r?.crit && r.effectiveness !== 0 && <Token title="Critical hit" bg="#fff1c2" fg="#8a5a00">Crit</Token>}
+                        {r?.crit && !r.missed && r.effectiveness !== 0 && <Token title="Critical hit" bg="#fff1c2" fg="#8a5a00">Crit</Token>}
                     </span>
                     {COUNTED_MOVES[move.slug] && <CountBox slug={move.slug} value={count ?? COUNTED_MOVES[move.slug].min} onChange={onCount} />}
                 </div>
