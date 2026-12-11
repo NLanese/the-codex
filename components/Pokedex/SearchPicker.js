@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { OstrichDropDown, OstrichButton } from "@ostrich_development/ostrich-components";
-import { buttonProps, font, line, text, muted, card } from "./pokedexTheme";
+import { buttonProps, font, line, text, muted, card, lime } from "./pokedexTheme";
 import { plainText } from "../../constants/projects/pokedex/dexData";
 
 // Type-ahead search built on OstrichDropDown. Picks show as removable chips underneath.
@@ -70,6 +70,7 @@ export default function SearchPicker({
                 activeStyle={{ backgroundColor: card, borderRadius: 8 }}
                 drawerStyle={{ textAlign: "left", backgroundColor: card, borderColor: line }}
                 hoverDrawerStyle={{ backgroundColor: "#e3e7f3" }}
+                activeDrawerStyle={{ backgroundColor: lime }}   // the selected item
                 drawerLabelStyle={{ textAlign: "left", fontWeight: 500, color: text, fontSize: 14, paddingLeft: 10 }}
                 menuStyle={{ zIndex: 60 }}
             />

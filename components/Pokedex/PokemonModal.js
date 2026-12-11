@@ -301,6 +301,7 @@ export function FieldPicker({ options, none, value, onChange }) {
             activeStyle={{ backgroundColor: card, borderRadius: 8 }}
             drawerStyle={{ backgroundColor: card, borderColor: line }}
             hoverDrawerStyle={{ backgroundColor: "#e3e7f3" }}
+            activeDrawerStyle={{ backgroundColor: lime }}   // the selected item
             drawerLabelStyle={{ fontFamily: font, fontSize: 13, color: text, fontWeight: 500 }}
             menuStyle={{ zIndex: 60 }}
         />

@@ -513,7 +513,11 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
                         {move.type && <TypeBadge type={damage?.type || move.type} small />}
                         <CategoryBadge cat={move.cat} />
                         {r && EFFECTIVENESS[r.effectiveness] && <Token {...EFFECTIVENESS[r.effectiveness]} />}
-                        {damage?.ttk && <Token title="Estimated turns to KO" bg={wash} fg={text}>eTTK {turnsLabel(damage.ttk)}</Token>}
+                        {damage?.ttk && (
+                            <Hint text="Estimated Time to Knockout">
+                                <Token bg={wash} fg={text}>eTTK {turnsLabel(damage.ttk)}</Token>
+                            </Hint>
+                        )}
                     </span>
                     {COUNTED_MOVES[move.slug] && <CountBox slug={move.slug} value={count ?? COUNTED_MOVES[move.slug].min} onChange={onCount} />}
                 </div>
@@ -551,6 +555,41 @@ const EFFECTIVENESS = {
     2: { children: "2x", title: "Super effective", bg: "#d6f5e3", fg: "#1f7a4a" },
     0.5: { children: "0.5x", title: "Resisted", bg: "#fde7d2", fg: "#a5520f" },
     0.25: { children: "0.25x", title: "Mostly ineffective", bg: "#c2410c", fg: "white" },
+}
+
+// A small dark label that pops up above its child on hover, keyboard focus, or a tap
+function Hint({ text: label, children }) {
+    const [open, setOpen] = useState(false)
+    const touched = React.useRef(false)   // the last press was a finger (touch also fires mouse events)
+    return (
+        <span
+            tabIndex={0}
+            aria-label={label}
+            // Mouse: hover. Keyboard: focus. Touch: tap to open and close (a tap also focuses, which mustn't count).
+            onPointerDown={(e) => { touched.current = e.pointerType !== "mouse" }}
+            onMouseEnter={() => !touched.current && setOpen(true)}
+            onMouseLeave={() => !touched.current && setOpen(false)}
+            onFocus={(e) => e.currentTarget.matches(":focus-visible") && setOpen(true)}
+            onBlur={() => setOpen(false)}
+            onClick={() => touched.current && setOpen((o) => !o)}
+            style={{ position: "relative", display: "inline-flex", cursor: "help", outline: "none" }}
+        >
+            {children}
+            {open && (
+                <span role="tooltip" style={{
+                    position: "absolute", bottom: "calc(100% + 7px)", left: "50%", transform: "translateX(-50%)", zIndex: 30,
+                    padding: "6px 10px", borderRadius: 8, backgroundColor: ink, color: "white", boxShadow: "0 4px 14px rgba(17, 1, 59, 0.25)",
+                    fontFamily: font, fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", pointerEvents: "none",
+                }}>
+                    {label}
+                    <span aria-hidden style={{
+                        position: "absolute", top: "100%", left: "50%", transform: "translateX(-50%)",
+                        borderLeft: "5px solid transparent", borderRight: "5px solid transparent", borderTop: `5px solid ${ink}`,
+                    }} />
+                </span>
+            )}
+        </span>
+    )
 }
 
 // A tag beside the move's type and category, in the same style (STAB, effectiveness)

@@ -1,6 +1,6 @@
 import React from "react";
 import { OstrichDropDown } from "@ostrich_development/ostrich-components";
-import { card, line, text, font } from "./pokedexTheme";
+import { card, line, text, font, lime } from "./pokedexTheme";
 import { displayName, formsOf } from "../../constants/projects/pokedex/dexData";
 
 // "Switch Forms" dropdown: the other forms of this Pokémon's species (Megas, regional and
@@ -31,6 +31,7 @@ export function MenuDropDown({ label, options, onPick, style }) {
             activeStyle={{ backgroundColor: card, borderRadius: 8 }}
             drawerStyle={{ backgroundColor: card, borderColor: line }}
             hoverDrawerStyle={{ backgroundColor: "#e3e7f3" }}
+            activeDrawerStyle={{ backgroundColor: lime }}   // the selected item
             drawerLabelStyle={{ fontFamily: font, fontSize: 13, color: text, fontWeight: 500 }}
             menuStyle={{ zIndex: 60, maxHeight: 280, overflowY: "auto" }}
         />
