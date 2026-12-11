@@ -6,9 +6,9 @@ import StatPlanner from "./StatPlanner";
 import ItemPicker from "./ItemPicker";
 import { MenuDropDown } from "./FormSwitcher";
 import {
-    DEFAULT_BUILD, MOVESET_SIZE, TERRAINS, FieldPicker, StatStages, CountBox, CategoryBadge,
+    DEFAULT_BUILD, MOVESET_SIZE, MOVE_TYPE_ORDER, TERRAINS, FieldPicker, StatStages, CountBox, CategoryBadge,
 } from "./PokemonModal";
-import { spriteUrl, displayName, chosenAbility, chosenItem, CHAMPIONS_MOVE_BIT } from "../../constants/projects/pokedex/dexData";
+import { spriteUrl, displayName, chosenAbility, chosenItem, capitalize, CHAMPIONS_MOVE_BIT } from "../../constants/projects/pokedex/dexData";
 import { championsStats, NATURES } from "../../constants/projects/pokedex/statMath";
 import { WEATHERS, COUNTED_MOVES, damageSummary, moveTypeWith, recoilDamage } from "../../constants/projects/pokedex/damageCalc";
 
@@ -16,14 +16,30 @@ import { WEATHERS, COUNTED_MOVES, damageSummary, moveTypeWith, recoilDamage } fr
 // Each learned move shows the damage it does to the other Pokémon.
 //
 // A side: { slug, build, boosts, counts ({ moveSlug: number } for moves like Beat Up) }
-const emptySide = () => ({ slug: null, build: DEFAULT_BUILD, boosts: {}, counts: {} })
-// Each side's conditions: its screens, when it moved, whether it's burned, and an ally's Friend Guard
+const emptySide = () => ({ slug: null, build: DEFAULT_BUILD, boosts: {}, counts: {}, shiftedType: null })
+
+// The Pokémon's type right now: Soaked (Water) or Neutralized (Normal) first, then a Protean/Libero
+// Pokémon's picked type, otherwise its own
+function currentTypes(p, ability, side, conditions) {
+    if (conditions.soaked) return ["water"]
+    if (conditions.neutralized) return ["normal"]
+    if (side.shiftedType && TYPE_SHIFTERS.has(String(ability).replace(/-/g, ""))) return [side.shiftedType]
+    return p.types
+}
+// Each side's conditions: its screens, when it moved, burn or paralysis, an ally's Friend Guard, and
+// whether it's hidden mid-Dive, Dig or Fly
 const SIDE_CONDITIONS = [
     ["reflect", "Reflect"], ["lightScreen", "Light Screen"], ["auroraVeil", "Aurora Veil"],
-    ["movedFirst", "Moved first"], ["movedLast", "Moved last"], ["burned", "Is burned"],
-    ["friendGuard", "Is Friend Guarded"],   // an ally with Friend Guard (Maushold): ¾ damage taken
+    ["movedFirst", "Moved first"], ["movedLast", "Moved last"], ["burned", "Burned"], ["paralyzed", "Is paralyzed"],
+    ["friendGuard", "Friendguarded"],   // an ally with Friend Guard (Maushold): ¾ damage taken
+    ["underwater", "Is underwater"], ["underground", "Is underground"], ["airborne", "Is airborne"],   // mid-Dive, Dig, Fly
+    ["soaked", "Soaked"], ["neutralized", "Neutralized"],   // its type is now pure Water / pure Normal
 ]
-const ORDER_OPPOSITE = { movedFirst: "movedLast", movedLast: "movedFirst" }
+// Conditions that can't be on together: ticking one unticks the others in its group
+const EXCLUSIVE = [["movedFirst", "movedLast"], ["burned", "paralyzed"], ["underwater", "underground", "airborne"], ["soaked", "neutralized"]]
+// Protean and Libero change the Pokémon's type to the move it uses
+const TYPE_SHIFTERS = new Set(["protean", "libero"])
+const othersOff = (key) => Object.fromEntries((EXCLUSIVE.find((g) => g.includes(key)) || []).filter((k) => k !== key).map((k) => [k, false]))
 const SIDE_NAMES = ["Pokémon 1", "Pokémon 2"]
 
 // Everything set up here is remembered in this browser, so it's still there after switching tabs or reloading
@@ -60,6 +76,7 @@ function cleanSaved(saved, dex) {
             },
             boosts,
             counts,
+            shiftedType: MOVE_TYPE_ORDER.includes(r.shiftedType) ? r.shiftedType : null,
         }
     }
     const f = obj(saved.field)
@@ -68,7 +85,11 @@ function cleanSaved(saved, dex) {
     const screens = Array.isArray(saved.screens) ? saved.screens : []
     return {
         sides: [side(sides[0]), side(sides[1])],
-        field: { weather: has(WEATHERS, f.weather) ? f.weather : null, terrain: has(TERRAINS, f.terrain) ? f.terrain : null, doubles: f.doubles === true },
+        field: {
+            weather: has(WEATHERS, f.weather) ? f.weather : null,
+            terrain: has(TERRAINS, f.terrain) ? f.terrain : null,
+            doubles: f.doubles === true, gravity: f.gravity === true, wonderRoom: f.wonderRoom === true,
+        },
         screens: [conditions(screens[0]), conditions(screens[1])],
         mobileSide: saved.mobileSide === 1 ? 1 : 0,
     }
@@ -93,16 +114,18 @@ export default function TestSpace({ dex, isMobile }) {
     const battlers = sides.map((s, i) => {
         const p = s.slug && dex.bySlug.get(s.slug)
         if (!p) return null
+        const ability = dex.abilities[chosenAbility(p, dex, s.build)]?.slug
         return {
             p,
             slug: p.slug,
-            types: p.types,
+            types: currentTypes(p, ability, s, screens[i]),
             base: p.base,
             boosts: s.boosts,
             stats: championsStats(p.base, s.build.sp, s.build.nature),
-            ability: dex.abilities[chosenAbility(p, dex, s.build)]?.slug,
+            ability,
             item: chosenItem(p, dex, s.build)?.id,
             burned: !!screens[i].burned,
+            paralyzed: !!screens[i].paralyzed,
             order: screens[i].movedFirst ? "first" : screens[i].movedLast ? "last" : null,
         }
     })
@@ -116,12 +139,13 @@ export default function TestSpace({ dex, isMobile }) {
         if (!attacker) return null
         const summary = battlers[1 - i]
             ? damageSummary(attacker, battlers[1 - i], move, {
-                doubles: field.doubles, weather: field.weather, terrain: field.terrain, screens: screens[1 - i], count: sides[i].counts[move.slug],
+                doubles: field.doubles, weather: field.weather, terrain: field.terrain, gravity: field.gravity, wonderRoom: field.wonderRoom,
+                screens: screens[1 - i], count: sides[i].counts[move.slug],
             })
             : null
         const type = summary?.type || moveTypeWith(attacker.ability, move)
         const recoil = summary ? recoilDamage(attacker, move, summary) : null
-        return { summary, recoil, type, hasTarget: !!battlers[1 - i], stab: move.cat !== "status" && attacker.types.includes(type) }
+        return { summary, recoil, type, hasTarget: !!battlers[1 - i], stab: move.cat !== "status" && (attacker.types.includes(type) || TYPE_SHIFTERS.has(String(attacker.ability).replace(/-/g, ""))) }
     }
 
     const sideColumn = (i) => (
@@ -135,6 +159,7 @@ export default function TestSpace({ dex, isMobile }) {
             onClear={() => setSides((all) => all.map((s, j) => (j === i ? emptySide() : s)))}
             onChange={(change) => setSide(i, change)}
             damageOf={(move) => damageOf(i, move)}
+            types={battlers[i]?.types}
         />
     )
 
@@ -146,6 +171,8 @@ export default function TestSpace({ dex, isMobile }) {
                 <FieldPicker options={WEATHERS} none="No weather" value={field.weather} onChange={(weather) => setField((f) => ({ ...f, weather }))} />
                 <FieldPicker options={TERRAINS} none="No terrain" value={field.terrain} onChange={(terrain) => setField((f) => ({ ...f, terrain }))} />
                 <Check label="Doubles" on={field.doubles} onToggle={() => setField((f) => ({ ...f, doubles: !f.doubles }))} />
+                <Check label="Gravity" on={field.gravity} onToggle={() => setField((f) => ({ ...f, gravity: !f.gravity }))} />
+                <Check label="Wonder Room" on={field.wonderRoom} onToggle={() => setField((f) => ({ ...f, wonderRoom: !f.wonderRoom }))} />
             </div>
             {[0, 1].map((i) => (
                 <div key={i}>
@@ -156,8 +183,7 @@ export default function TestSpace({ dex, isMobile }) {
                                 key={key}
                                 label={label}
                                 on={!!screens[i][key]}
-                                // Moved first and Moved last can't both be on
-                                onToggle={() => setScreens((all) => all.map((s, j) => (j === i ? { ...s, [key]: !s[key], ...(ORDER_OPPOSITE[key] && !s[key] ? { [ORDER_OPPOSITE[key]]: false } : {}) } : s)))}
+                                onToggle={() => setScreens((all) => all.map((s, j) => (j === i ? { ...s, ...(s[key] ? {} : othersOff(key)), [key]: !s[key] } : s)))}
                             />
                         ))}
                     </div>
@@ -233,7 +259,7 @@ function Check({ label, on, onToggle }) {
 }
 
 // One side: search for a Pokémon, then its picture, name, form, ability and item, its moves, stat stages, and stat points
-function Combatant({ title, dex, side, options, onPick, onClear, onChange, damageOf }) {
+function Combatant({ title, dex, side, options, onPick, onClear, onChange, damageOf, types }) {
     const p = side.slug ? dex.bySlug.get(side.slug) : null
     const build = side.build
     const setBuild = (b) => onChange({ build: b })
@@ -264,7 +290,7 @@ function Combatant({ title, dex, side, options, onPick, onClear, onChange, damag
                         <div style={{ flex: "0 0 128px", minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
                             <img src={spriteUrl(p, true)} alt="" width={112} height={112} style={{ objectFit: "contain" }} />
                             <span style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.15, overflowWrap: "anywhere" }}>{displayName(p)}</span>
-                            <Types types={p.types} small />
+                            <Types types={types || p.types} small />
                         </div>
                         <div style={{ flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
                             <OstrichButton
@@ -293,6 +319,16 @@ function Combatant({ title, dex, side, options, onPick, onClear, onChange, damag
                                     style={fieldStyle}
                                 />
                             </Labeled>
+                            {TYPE_SHIFTERS.has(String(dex.abilities[ability]?.slug).replace(/-/g, "")) && (
+                                <Labeled label="Type">
+                                    <MenuDropDown
+                                        label={side.shiftedType ? capitalize(side.shiftedType) : `Original (${p.types.map(capitalize).join("/")})`}
+                                        options={[`Original (${p.types.map(capitalize).join("/")})`, ...MOVE_TYPE_ORDER.map(capitalize)]}
+                                        onPick={(i) => onChange({ shiftedType: i === 0 ? null : MOVE_TYPE_ORDER[i - 1] })}
+                                        style={fieldStyle}
+                                    />
+                                </Labeled>
+                            )}
                             <Labeled label="Item">
                                 {p.isMega ? (
                                     <span style={{ fontSize: 13, color: muted }}>Mega Evolutions can't hold an item.</span>
