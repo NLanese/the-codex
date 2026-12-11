@@ -2,7 +2,7 @@
 //
 // Covers: the base formula, the random roll (85-100%), STAB, type effectiveness, and the
 // abilities and held items below that change damage, Doubles spread damage, weather and stat
-// stages (with Unaware), terrain, screens, burns and move order. Not yet: critical hits.
+// stages (with Unaware), terrain, screens, Friend Guard, burns and move order. Not yet: critical hits.
 
 import { defensiveMatchups } from "./typeChart"
 
@@ -298,6 +298,35 @@ function screenDamage(screens, physical, doubles, atkAbility, move) {
     return up ? (doubles ? 2732 : 2048) : null
 }
 
+// Recoil: the attacker takes this share of the damage it deals
+export const RECOIL = {
+    "brave-bird": 1 / 3, "double-edge": 1 / 3, "flare-blitz": 1 / 3, "volt-tackle": 1 / 3, "wood-hammer": 1 / 3, "wave-crash": 1 / 3,
+    "take-down": 1 / 4, "submission": 1 / 4, "wild-charge": 1 / 4, "head-charge": 1 / 4,
+    "head-smash": 1 / 2, "light-of-ruin": 1 / 2,
+}
+// Moves that cost half the attacker's max HP whatever they do
+const HALF_HP_COST = new Set(["mind-blown", "steel-beam", "chloroblast"])
+// Reckless powers up recoil moves and moves that hurt the user on a miss
+const CRASH_MOVES = new Set(["jump-kick", "high-jump-kick", "axe-kick", "supercell-slam"])
+
+// HP the attacker loses using this move, from damageSummary()'s result (null if none).
+// Rock Head stops recoil; Magic Guard stops both. Rounded as in Pokémon Showdown.
+export function recoilDamage(attacker, move, summary) {
+    const ability = id(attacker.ability)
+    if (ability === "magicguard") return null
+    const hp = attacker.stats[0]
+    const pct = (d) => Math.round((d / hp) * 1000) / 10
+    if (HALF_HP_COST.has(move.slug)) {
+        const cost = Math.round(hp / 2)
+        return { min: cost, max: cost, minPct: pct(cost), maxPct: pct(cost) }
+    }
+    const share = RECOIL[move.slug]
+    if (!share || ability === "rockhead" || !summary || summary.effectiveness === 0) return null
+    // Based on the HP the target actually loses, so overkill damage adds no recoil
+    const of = (d) => Math.max(1, Math.round(Math.min(d, summary.hp) * share))
+    return { min: of(summary.min), max: of(summary.max), minPct: pct(of(summary.min)), maxPct: pct(of(summary.max)) }
+}
+
 // Move order (attacker.order: "first" | "last") and burns (attacker.burned / defender.burned) that change power
 const DOUBLED_MOVING_LAST = new Set(["payback", "revenge", "avalanche"])   // Revenge/Avalanche: assumes the target hit it first
 const DOUBLED_MOVING_FIRST = new Set(["bolt-beak", "fishious-rend"])
@@ -349,6 +378,7 @@ export function damageRolls(attacker, defender, move, { doubles = false, weather
     const powerMods = keep([
         typed.boosted ? 4915 : null, abilityPower(atkAbility, m, basePower), itemPower(atkItem, m, physical),
         analytic ? 5325 : null, flareBoost ? 6144 : null,
+        atkAbility === "reckless" && (RECOIL[m.slug] || CRASH_MOVES.has(m.slug)) ? 4915 : null,
         solarHalved ? 2048 : null, sandForce ? 5325 : null, terrainPower(terrain, m, attacker, defender),
     ])
     const power = Math.max(1, applyMod(basePower, chain(powerMods)))
@@ -382,6 +412,7 @@ export function damageRolls(attacker, defender, move, { doubles = false, weather
         abilityDamage(atkAbility, effectiveness), itemDamage(atkItem, effectiveness),
         abilityDamageTaken(defAbility, m, effectiveness, physical), itemDamageTaken(defItem, m, effectiveness),
         screenDamage(screens, physical, doubles, atkAbility, m),
+        screens?.friendGuard ? 3072 : null,   // an ally's Friend Guard: ¾ damage
     ])
     const finalMod = chain(finalMods)
 

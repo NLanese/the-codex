@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { OstrichButton, OstrichSelectionBox, OstrichTabBar } from "@ostrich_development/ostrich-components";
-import { buttonProps, tabBarProps, cardStyle, SectionHeading, SectionLabel, Types, TypeBadge, ink, muted, text, line, card, font } from "./pokedexTheme";
+import { buttonProps, tabBarProps, cardStyle, SectionHeading, SectionLabel, Types, TypeBadge, ink, lime, muted, text, line, card, font } from "./pokedexTheme";
 import SearchPicker from "./SearchPicker";
 import StatPlanner from "./StatPlanner";
 import ItemPicker from "./ItemPicker";
@@ -10,17 +10,18 @@ import {
 } from "./PokemonModal";
 import { spriteUrl, displayName, chosenAbility, chosenItem, CHAMPIONS_MOVE_BIT } from "../../constants/projects/pokedex/dexData";
 import { championsStats } from "../../constants/projects/pokedex/statMath";
-import { WEATHERS, COUNTED_MOVES, damageSummary } from "../../constants/projects/pokedex/damageCalc";
+import { WEATHERS, COUNTED_MOVES, damageSummary, moveTypeWith, recoilDamage } from "../../constants/projects/pokedex/damageCalc";
 
 // The Test Space tab: two Pokémon side by side with the battle conditions between them.
 // Each learned move shows the damage it does to the other Pokémon.
 //
 // A side: { slug, build, boosts, counts ({ moveSlug: number } for moves like Beat Up) }
 const emptySide = () => ({ slug: null, build: DEFAULT_BUILD, boosts: {}, counts: {} })
-// Each side's conditions: its screens, then when it moved and whether it's burned
+// Each side's conditions: its screens, when it moved, whether it's burned, and an ally's Friend Guard
 const SIDE_CONDITIONS = [
     ["reflect", "Reflect"], ["lightScreen", "Light Screen"], ["auroraVeil", "Aurora Veil"],
     ["movedFirst", "Moved first"], ["movedLast", "Moved last"], ["burned", "Is burned"],
+    ["friendGuard", "Is Friend Guarded"],   // an ally with Friend Guard (Maushold): ¾ damage taken
 ]
 const ORDER_OPPOSITE = { movedFirst: "movedLast", movedLast: "movedFirst" }
 const SIDE_NAMES = ["Pokémon 1", "Pokémon 2"]
@@ -53,13 +54,20 @@ export default function TestSpace({ dex, isMobile }) {
     })
 
     // Damage side i's move does to the other side, or null when there's no other Pokémon
+    // Side i's move: whether it gets STAB, and the damage it does to the other side (summary is null
+    // without another Pokémon). STAB uses the move's type after the ability (Pixilate, Liquid Voice...)
+    // and the weather (Weather Ball).
     const damageOf = (i, move) => {
-        if (!battlers[i] || !battlers[1 - i]) return null
-        return {
-            summary: damageSummary(battlers[i], battlers[1 - i], move, {
+        const attacker = battlers[i]
+        if (!attacker) return null
+        const summary = battlers[1 - i]
+            ? damageSummary(attacker, battlers[1 - i], move, {
                 doubles: field.doubles, weather: field.weather, terrain: field.terrain, screens: screens[1 - i], count: sides[i].counts[move.slug],
-            }),
-        }
+            })
+            : null
+        const type = summary?.type || moveTypeWith(attacker.ability, move)
+        const recoil = summary ? recoilDamage(attacker, move, summary) : null
+        return { summary, recoil, type, hasTarget: !!battlers[1 - i], stab: move.cat !== "status" && attacker.types.includes(type) }
     }
 
     const sideColumn = (i) => (
@@ -140,7 +148,7 @@ export default function TestSpace({ dex, isMobile }) {
     )
 }
 
-const fieldStyle = { width: "100%", maxWidth: 260, minHeight: 34 }
+const fieldStyle = { width: "100%", minWidth: 0, minHeight: 34 }
 
 // A small label beside its control
 function Labeled({ label, children }) {
@@ -197,11 +205,20 @@ function Combatant({ title, dex, side, options, onPick, onClear, onChange, damag
 
             {p && (
                 <>
-                    <div style={{ position: "relative", display: "flex", flexWrap: "wrap", gap: "10px 14px", alignItems: "flex-start", marginTop: 10 }}>
-                        <img src={spriteUrl(p, true)} alt="" width={96} height={96} style={{ objectFit: "contain", flexShrink: 0 }} />
-                        <div style={{ flex: "1 1 200px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8, paddingRight: 30 }}>
-                            <span style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.15 }}>{displayName(p)}</span>
+                    {/* Left: picture, name and types. Right: the × to clear, then form, ability and item */}
+                    <div style={{ display: "flex", gap: 14, alignItems: "flex-start", marginTop: 10 }}>
+                        <div style={{ flex: "0 0 128px", minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+                            <img src={spriteUrl(p, true)} alt="" width={112} height={112} style={{ objectFit: "contain" }} />
+                            <span style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.15, overflowWrap: "anywhere" }}>{displayName(p)}</span>
                             <Types types={p.types} small />
+                        </div>
+                        <div style={{ flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+                            <OstrichButton
+                                {...buttonProps("ghost", { alignSelf: "flex-end", padding: "2px 8px", fontSize: 16 })}
+                                label="✕"
+                                aria-label={`Clear ${title}`}
+                                onClick={onClear}
+                            />
                             <Labeled label="Form">
                                 {forms.length > 1 ? (
                                     <MenuDropDown
@@ -226,18 +243,10 @@ function Combatant({ title, dex, side, options, onPick, onClear, onChange, damag
                                 {p.isMega ? (
                                     <span style={{ fontSize: 13, color: muted }}>Mega Evolutions can't hold an item.</span>
                                 ) : (
-                                    <div style={{ maxWidth: fieldStyle.maxWidth }}>
-                                        <ItemPicker dex={dex} item={chosenItem(p, dex, build)} onChange={(item) => setBuild({ ...build, item })} />
-                                    </div>
+                                    <ItemPicker dex={dex} item={chosenItem(p, dex, build)} onChange={(item) => setBuild({ ...build, item })} />
                                 )}
                             </Labeled>
                         </div>
-                        <OstrichButton
-                            {...buttonProps("ghost", { position: "absolute", top: 0, right: 0, padding: "2px 8px", fontSize: 16 })}
-                            label="✕"
-                            aria-label={`Clear ${title}`}
-                            onClick={onClear}
-                        />
                     </div>
 
                     <SectionLabel>Moveset ({moveset.length}/{MOVESET_SIZE})</SectionLabel>
@@ -293,7 +302,7 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
     const r = damage?.summary
     const range = (a, b, unit = "") => (a === b ? `${a}${unit}` : `${a}–${b}${unit}`)
     let result = null
-    if (damage) {
+    if (damage?.hasTarget) {
         if (move.cat === "status") result = <span style={{ color: muted }}>—</span>
         else if (!r) result = <span style={{ color: muted }}>Varies</span>
         else if (r.effectiveness === 0) result = <span style={{ color: muted, fontWeight: 700 }}>No effect</span>
@@ -307,17 +316,54 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
         }
     }
     return (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 6px 8px 10px", border: `1px solid ${line}`, borderRadius: 8, backgroundColor: card }}>
-            <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{move.name}</span>
-                <span style={{ display: "flex", gap: 6 }}>
-                    {move.type && <TypeBadge type={r?.type || move.type} small />}
-                    <CategoryBadge cat={move.cat} />
-                </span>
-                {COUNTED_MOVES[move.slug] && <CountBox slug={move.slug} value={count ?? COUNTED_MOVES[move.slug].min} onChange={onCount} />}
+        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 6px 8px 10px", border: `1px solid ${line}`, borderRadius: 8, backgroundColor: card }}>
+            {/* The move and its tags on the left; recoil and damage on the right, wrapping under the move when the row is narrow */}
+            <div style={{ flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 10px" }}>
+                <div style={{ flex: "1 1 120px", minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{move.name}</span>
+                    <span style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                        {move.type && <TypeBadge type={damage?.type || move.type} small />}
+                        <CategoryBadge cat={move.cat} />
+                        {damage?.stab && <Token>STAB</Token>}
+                        {r && EFFECTIVENESS[r.effectiveness] && <Token {...EFFECTIVENESS[r.effectiveness]} />}
+                    </span>
+                    {COUNTED_MOVES[move.slug] && <CountBox slug={move.slug} value={count ?? COUNTED_MOVES[move.slug].min} onChange={onCount} />}
+                </div>
+                <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+                    {damage?.recoil && (
+                        <div title="Damage the user takes" style={{ ...numbers, minWidth: 70 }}>
+                            <span style={{ fontSize: 14, color: RECOIL_COLOR }}>
+                                <span style={{ fontSize: 12, fontWeight: 600 }}>Recoil </span>
+                                <span style={{ fontWeight: 800 }}>{range(damage.recoil.min, damage.recoil.max)}</span>
+                            </span>
+                            <span style={{ fontSize: 12, color: muted }}>{range(damage.recoil.minPct, damage.recoil.maxPct, "%")}</span>
+                        </div>
+                    )}
+                    {result && <div style={{ ...numbers, minWidth: 88 }}>{result}</div>}
+                </div>
             </div>
-            {result && <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, textAlign: "right", whiteSpace: "nowrap" }}>{result}</div>}
             <OstrichButton {...buttonProps("ghost", { padding: "2px 8px", fontSize: 14 })} label="×" aria-label={`Unlearn ${move.name}`} onClick={onRemove} />
         </div>
+    )
+}
+
+const RECOIL_COLOR = "#c2410c"
+// A right-aligned number with its % underneath
+const numbers = { display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, textAlign: "right", whiteSpace: "nowrap" }
+
+// Effectiveness tokens by multiplier (neutral hits get none; immune shows "No effect" instead)
+const EFFECTIVENESS = {
+    4: { children: "4x", title: "Extremely effective", bg: "#1f7a4a", fg: "white" },
+    2: { children: "2x", title: "Super effective", bg: "#d6f5e3", fg: "#1f7a4a" },
+    0.5: { children: "0.5x", title: "Resisted", bg: "#fde7d2", fg: "#a5520f" },
+    0.25: { children: "0.25x", title: "Mostly ineffective", bg: "#c2410c", fg: "white" },
+}
+
+// A tag beside the move's type and category, in the same style (STAB, effectiveness)
+function Token({ children, title, bg = ink, fg = lime }) {
+    return (
+        <span title={title} style={{ display: "inline-block", padding: "2px 7px", borderRadius: 6, fontSize: 11, fontWeight: 700, backgroundColor: bg, color: fg, whiteSpace: "nowrap" }}>
+            {children}
+        </span>
     )
 }
