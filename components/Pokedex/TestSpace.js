@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { OstrichButton, OstrichTabBar } from "@ostrich_development/ostrich-components";
-import { buttonProps, tabBarProps, cardStyle, SectionHeading, SectionLabel, Types, TypeBadge, ink, lime, muted, text, line, card, font } from "./pokedexTheme";
+import { buttonProps, cardStyle, SectionHeading, SectionLabel, Types, TypeBadge, ink, inkSoft, violet, lime, muted, text, line, card, font } from "./pokedexTheme";
 import SearchPicker from "./SearchPicker";
 import StatPlanner from "./StatPlanner";
 import ItemPicker from "./ItemPicker";
@@ -45,7 +45,7 @@ const SIDE_CONDITIONS = [
     ["reflect", "Reflect"], ["lightScreen", "Light Screen"], ["auroraVeil", "Aurora Veil"],
     ["movedFirst", "Moved first"], ["movedLast", "Moved last"], ["burned", "Burned"], ["paralyzed", "Is paralyzed"],
     ["friendGuard", "Friendguarded"],   // an ally with Friend Guard (Maushold): ¾ damage taken
-    ["underwater", "Is underwater"], ["underground", "Is underground"], ["airborne", "Is airborne"],   // mid-Dive, Dig, Fly
+    ["underwater", "Underwater"], ["underground", "Underground"], ["airborne", "Airborne"],   // mid-Dive, Dig, Fly
     ["soaked", "Soaked"], ["neutralized", "Neutralized"],   // its type is now pure Water / pure Normal
 ]
 // Conditions that can't be on together: ticking one unticks the others in its group
@@ -202,10 +202,7 @@ export default function TestSpace({ dex, isMobile }) {
             </div>
             <SectionLabel>Each side</SectionLabel>
             <OstrichTabBar
-                {...tabBarProps}
-                style={{ ...tabBarProps.style, width: "100%", minWidth: 0, boxSizing: "border-box" }}
-                tabStyle={{ ...tabBarProps.tabStyle, flex: "1 1 0", minWidth: 0 }}
-                labelStyle={{ ...tabBarProps.labelStyle, overflow: "hidden", textOverflow: "ellipsis" }}
+                {...titleTabProps}
                 tabs={[0, 1].map((i) => ({ title: sideTitle(i), onClick: () => setConditionsSide(i) }))}
                 value={sideTitle(conditionsSide)}
             />
@@ -228,7 +225,7 @@ export default function TestSpace({ dex, isMobile }) {
             <div style={{ display: "flex", flexDirection: "column", gap: 16, fontFamily: font, color: text }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                     <OstrichTabBar
-                        {...tabBarProps}
+                        {...titleTabProps}
                         tabs={[0, 1].map((i) => ({ title: sideTitle(i), onClick: () => setMobileSide(i) }))}
                         value={sideTitle(mobileSide)}
                     />
@@ -265,6 +262,25 @@ function Labeled({ label, children }) {
             <div style={{ minWidth: 0 }}>{children}</div>
         </div>
     )
+}
+
+// Tab bar for picking a side, styled like the section titles: the chosen side in colour with the
+// accent bar, the other greyed out
+const titleTabProps = {
+    noShadow: true,
+    style: { width: "100%", minWidth: 0, backgroundColor: "transparent", border: "none", boxShadow: "none", padding: 0, margin: 0, gap: 18, justifyContent: "flex-start" },
+    tabStyle: {
+        flex: "0 1 auto", minWidth: 0, height: 20, padding: "0 0 0 8px", margin: 0, backgroundColor: "transparent", border: "none",
+        borderLeft: `4px solid ${line}`, borderRadius: 2, display: "flex", alignItems: "center", justifyContent: "flex-start", boxSizing: "border-box",
+    },
+    hoverTabStyle: { backgroundColor: "transparent" },
+    activeTabStyle: { backgroundColor: "transparent", borderLeft: `4px solid ${violet}` },
+    labelStyle: {
+        fontFamily: font, fontSize: 12, fontWeight: 800, letterSpacing: 1.3, textTransform: "uppercase", color: "#a9adc0",
+        margin: 0, padding: 0, lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+    },
+    hoverLabelStyle: { color: muted },
+    activeLabelStyle: { color: inkSoft },
 }
 
 // Conditions sit two to a row
