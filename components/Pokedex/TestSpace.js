@@ -92,6 +92,7 @@ function cleanSaved(saved, dex) {
         },
         screens: [conditions(screens[0]), conditions(screens[1])],
         mobileSide: saved.mobileSide === 1 ? 1 : 0,
+        conditionsSide: saved.conditionsSide === 1 ? 1 : 0,
     }
 }
 
@@ -101,11 +102,12 @@ export default function TestSpace({ dex, isMobile }) {
     const [field, setField] = useState(saved.field)
     const [screens, setScreens] = useState(saved.screens)   // screens[i]: side i's conditions (SIDE_CONDITIONS keys)
     const [mobileSide, setMobileSide] = useState(saved.mobileSide)   // phones: the side being shown
+    const [conditionsSide, setConditionsSide] = useState(saved.conditionsSide)   // the side whose conditions are showing
     useEffect(() => {
         try {
-            window.localStorage.setItem(SAVE_KEY, JSON.stringify({ sides, field, screens, mobileSide }))
+            window.localStorage.setItem(SAVE_KEY, JSON.stringify({ sides, field, screens, mobileSide, conditionsSide }))
         } catch {}
-    }, [sides, field, screens, mobileSide])
+    }, [sides, field, screens, mobileSide, conditionsSide])
     const setSide = (i, change) => setSides((all) => all.map((s, j) => (j === i ? { ...s, ...change } : s)))
     // Megas are left out of the search; each side switches to its Mega with the Form dropdown
     const pokemonOptions = useMemo(() => dex.pokemon.filter((p) => !p.isMega).map((p) => ({ value: p.slug, label: p.label })), [dex])
@@ -163,6 +165,10 @@ export default function TestSpace({ dex, isMobile }) {
         />
     )
 
+    // Tab names for the two sides; the same Pokémon on both sides gets numbered so the tabs stay apart
+    const names = [0, 1].map((i) => (battlers[i] ? displayName(battlers[i].p) : SIDE_NAMES[i]))
+    const sideTitle = (i) => (names[0] === names[1] ? `${names[i]} (${i + 1})` : names[i])
+
     const conditions = (
         <div style={{ ...cardStyle, padding: 16, display: "flex", flexDirection: "column", gap: 4 }}>
             <SectionHeading>Conditions</SectionHeading>
@@ -174,29 +180,30 @@ export default function TestSpace({ dex, isMobile }) {
                 <Check label="Gravity" on={field.gravity} onToggle={() => setField((f) => ({ ...f, gravity: !f.gravity }))} />
                 <Check label="Wonder Room" on={field.wonderRoom} onToggle={() => setField((f) => ({ ...f, wonderRoom: !f.wonderRoom }))} />
             </div>
-            {[0, 1].map((i) => (
-                <div key={i}>
-                    <SectionLabel>{sides[i].slug ? `${displayName(dex.bySlug.get(sides[i].slug))}'s side` : `${SIDE_NAMES[i]}'s side`}</SectionLabel>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                        {SIDE_CONDITIONS.map(([key, label]) => (
-                            <Check
-                                key={key}
-                                label={label}
-                                on={!!screens[i][key]}
-                                onToggle={() => setScreens((all) => all.map((s, j) => (j === i ? { ...s, ...(s[key] ? {} : othersOff(key)), [key]: !s[key] } : s)))}
-                            />
-                        ))}
-                    </div>
-                </div>
-            ))}
+            <SectionLabel>Each side</SectionLabel>
+            <OstrichTabBar
+                {...tabBarProps}
+                style={{ ...tabBarProps.style, width: "100%", minWidth: 0, boxSizing: "border-box" }}
+                tabStyle={{ ...tabBarProps.tabStyle, flex: "1 1 0", minWidth: 0 }}
+                labelStyle={{ ...tabBarProps.labelStyle, overflow: "hidden", textOverflow: "ellipsis" }}
+                tabs={[0, 1].map((i) => ({ title: sideTitle(i), onClick: () => setConditionsSide(i) }))}
+                value={sideTitle(conditionsSide)}
+            />
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10 }}>
+                {SIDE_CONDITIONS.map(([key, label]) => (
+                    <Check
+                        key={key}
+                        label={label}
+                        on={!!screens[conditionsSide][key]}
+                        onToggle={() => setScreens((all) => all.map((s, j) => (j === conditionsSide ? { ...s, ...(s[key] ? {} : othersOff(key)), [key]: !s[key] } : s)))}
+                    />
+                ))}
+            </div>
         </div>
     )
 
     // Phones: one Pokémon at a time with a tab bar to switch, then the conditions
     if (isMobile) {
-        const names = [0, 1].map((i) => (battlers[i] ? displayName(battlers[i].p) : SIDE_NAMES[i]))
-        // The same Pokémon on both sides: number the tabs so they stay apart
-        const sideTitle = (i) => (names[0] === names[1] ? `${names[i]} (${i + 1})` : names[i])
         return (
             <div style={{ display: "flex", flexDirection: "column", gap: 16, fontFamily: font, color: text }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
