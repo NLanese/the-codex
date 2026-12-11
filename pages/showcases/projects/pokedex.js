@@ -18,7 +18,7 @@ import useViewport from "../../../constants/functions/useViewport";
 // Pokédex components
 import SearchPicker from "../../../components/Pokedex/SearchPicker";
 import BattleData from "../../../components/Pokedex/BattleData";
-import TestSpace from "../../../components/Pokedex/TestSpace";
+import TestSpace, { bringToTestSpace } from "../../../components/Pokedex/TestSpace";
 import FiltersModal from "../../../components/Pokedex/FiltersModal";
 import PokemonTable from "../../../components/Pokedex/PokemonTable";
 import PokemonModal, { MAX_OPEN } from "../../../components/Pokedex/PokemonModal";
@@ -433,6 +433,11 @@ export default function Pokedex() {
                         onRemoveMember={(id, i) => setTeams((all) => removeFromTeam(all, id, i))}
                         onSwitchForm={(id, i, slug) => setTeams((all) => switchMemberForm(all, id, i, slug))}
                         onOpen={openTeamMember}
+                        onTest={(member) => {
+                            bringToTestSpace(dex, member.slug, member.build)
+                            setCurrentTab("Test Space")
+                            window.scrollTo(0, 0)
+                        }}
                     />
                 ) : (
                     <>

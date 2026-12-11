@@ -139,12 +139,12 @@ export const HeaderBar = ({
                     onClick: (() => setActiveTabBar("Team Collector"))
                 },
                 {
-                    title: "Battle Data",
-                    onClick: (() => setActiveTabBar("Battle Data"))
-                },
-                {
                     title: "Test Space",
                     onClick: (() => setActiveTabBar("Test Space"))
+                },
+                {
+                    title: "Battle Data",
+                    onClick: (() => setActiveTabBar("Battle Data"))
                 },
                 {
                     title: "Back to Projects",

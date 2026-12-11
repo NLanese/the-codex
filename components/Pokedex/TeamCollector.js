@@ -14,7 +14,7 @@ import { teamRoles } from "../../constants/projects/pokedex/teamRoles";
 // The Team Collector tab: every saved team, each with its members.
 // onDeleteTeam(teamId)   onRemoveMember(teamId, memberIndex)   onOpen(teamId, memberId) opens that member's build
 // onSwitchForm(teamId, memberIndex, newSlug)
-export default function TeamCollector({ dex, teams, onCreateTeam, onRenameTeam, onDeleteTeam, onRemoveMember, onOpen, onSwitchForm }) {
+export default function TeamCollector({ dex, teams, onCreateTeam, onRenameTeam, onDeleteTeam, onRemoveMember, onOpen, onSwitchForm, onTest }) {
     const newTeam = <OstrichButton {...buttonProps("dark")} label="New team" onClick={onCreateTeam} />
     if (!teams.length) {
         return (
@@ -40,7 +40,7 @@ export default function TeamCollector({ dex, teams, onCreateTeam, onRenameTeam, 
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
                             <div style={{ flex: "1 1 720px", maxWidth: 960, minWidth: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 10 }}>
                                 {team.members.map((member, i) => (
-                                    <Member key={member.id ?? `${member.slug}-${i}`} dex={dex} member={member} onRemove={() => onRemoveMember(team.id, i)} onOpen={() => onOpen(team.id, member.id)} onSwitch={(slug) => onSwitchForm(team.id, i, slug)} />
+                                    <Member key={member.id ?? `${member.slug}-${i}`} dex={dex} member={member} onRemove={() => onRemoveMember(team.id, i)} onOpen={() => onOpen(team.id, member.id)} onSwitch={(slug) => onSwitchForm(team.id, i, slug)} onTest={() => onTest(member)} />
                                 ))}
                             </div>
                             <div style={{ flex: "1 1 340px", minWidth: 0 }}>
@@ -265,7 +265,7 @@ function TeamAnalysis({ dex, members }) {
 // One team member: sprite, name, types, and its saved build
 const FLIP_ICON = "/assets/boughtIcons/033-repeat.svg"
 
-function Member({ dex, member, onRemove, onOpen, onSwitch }) {
+function Member({ dex, member, onRemove, onOpen, onSwitch, onTest }) {
     const [flipped, setFlipped] = useState(false)   // the back shows its stats
     const p = dex.bySlug.get(member.slug)
     const build = member.build || {}
@@ -315,37 +315,48 @@ function Member({ dex, member, onRemove, onOpen, onSwitch }) {
     )
 
     return (
-        <div
-            role={p ? "button" : undefined}
-            tabIndex={p ? 0 : undefined}
-            aria-label={p ? `Open ${name}` : undefined}
-            onClick={() => p && onOpen()}
-            onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && p && onOpen()}
-            style={{ perspective: 900, cursor: p ? "pointer" : "default" }}
-        >
-            {/* Both faces share one grid cell, so the card is as tall as the taller side */}
-            <div style={{ display: "grid", transformStyle: "preserve-3d", transition: "transform 0.45s ease", transform: flipped ? "rotateY(180deg)" : "none" }}>
-                {/* Front: the build */}
-                <div style={face} aria-hidden={flipped}>
-                    {header}
-                    <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 10, rowGap: 2, fontSize: 12.5, lineHeight: 1.4, fontFamily: font }}>
-                        {row("Ability", ability?.name || "—")}
-                        {row("Item", item?.name || "—")}
-                        {row("Nature", build.nature || NEUTRAL_NATURE)}
-                        {row("Moves", moves.length ? moves.join(", ") : "—")}
-                    </div>
-                    {p && (
-                        <div {...own} style={{ cursor: "default" }}>
-                            <FormSwitcher dex={dex} pokemon={p} onSwitch={onSwitch} />
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <div
+                role={p ? "button" : undefined}
+                tabIndex={p ? 0 : undefined}
+                aria-label={p ? `Open ${name}` : undefined}
+                onClick={() => p && onOpen()}
+                onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && p && onOpen()}
+                style={{ perspective: 900, cursor: p ? "pointer" : "default" }}
+            >
+                {/* Both faces share one grid cell, so the card is as tall as the taller side */}
+                <div style={{ display: "grid", transformStyle: "preserve-3d", transition: "transform 0.45s ease", transform: flipped ? "rotateY(180deg)" : "none" }}>
+                    {/* Front: the build */}
+                    <div style={face} aria-hidden={flipped}>
+                        {header}
+                        <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 10, rowGap: 2, fontSize: 12.5, lineHeight: 1.4, fontFamily: font }}>
+                            {row("Ability", ability?.name || "—")}
+                            {row("Item", item?.name || "—")}
+                            {row("Nature", build.nature || NEUTRAL_NATURE)}
+                            {row("Moves", moves.length ? moves.join(", ") : "—")}
                         </div>
-                    )}
-                </div>
-                {/* Back: its stats */}
-                <div style={{ ...face, transform: "rotateY(180deg)" }} aria-hidden={!flipped}>
-                    {header}
-                    {p && <MemberStats p={p} build={build} />}
+                        {p && (
+                            <div {...own} style={{ cursor: "default" }}>
+                                <FormSwitcher dex={dex} pokemon={p} onSwitch={onSwitch} />
+                            </div>
+                        )}
+                    </div>
+                    {/* Back: its stats */}
+                    <div style={{ ...face, transform: "rotateY(180deg)" }} aria-hidden={!flipped}>
+                        {header}
+                        {p && <MemberStats p={p} build={build} />}
+                    </div>
                 </div>
             </div>
+            {/* Under the card: test this Pokémon, with its build, in the Test Space */}
+            {p && (
+                <OstrichButton
+                    {...buttonProps("light", { width: "100%", height: 36, minHeight: 0, padding: "0 12px", fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" })}
+                    label="Bring to Test Space"
+                    aria-label={`Bring ${name} to the Test Space`}
+                    onClick={onTest}
+                />
+            )}
         </div>
     )
 }

@@ -112,6 +112,19 @@ function cleanSaved(saved, dex) {
     }
 }
 
+// Puts a Pokémon with its build (nature, stat points, ability, item, moves) into the Test Space, for the
+// Team Collector's "Bring to Test Space". It goes into the first empty side, or Pokémon 1 if both are taken.
+export function bringToTestSpace(dex, slug, build) {
+    const saved = loadSaved(dex)
+    const side = !saved.sides[0].slug ? 0 : !saved.sides[1].slug ? 1 : 0
+    saved.sides[side] = cleanSaved({ sides: [{ slug, build }] }, dex).sides[0]
+    saved.mobileSide = side
+    try {
+        window.localStorage.setItem(SAVE_KEY, JSON.stringify(saved))
+    } catch {}
+    return side
+}
+
 export default function TestSpace({ dex, isMobile }) {
     const [saved] = useState(() => loadSaved(dex))
     const [sides, setSides] = useState(saved.sides)
