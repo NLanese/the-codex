@@ -1,22 +1,22 @@
 import React, { useMemo, useState } from "react";
 import { OstrichButton, OstrichSelectionBox, OstrichTabBar } from "@ostrich_development/ostrich-components";
-import { buttonProps, tabBarProps, cardStyle, SectionHeading, SectionLabel, Types, ink, muted, text, card, font } from "./pokedexTheme";
+import { buttonProps, tabBarProps, cardStyle, SectionHeading, SectionLabel, Types, TypeBadge, ink, muted, text, line, card, font } from "./pokedexTheme";
 import SearchPicker from "./SearchPicker";
 import StatPlanner from "./StatPlanner";
 import ItemPicker from "./ItemPicker";
 import { MenuDropDown } from "./FormSwitcher";
 import {
-    DEFAULT_BUILD, MOVESET_SIZE, TERRAINS, FieldPicker, Moveset, StatStages, CountBox, TestResult,
+    DEFAULT_BUILD, MOVESET_SIZE, TERRAINS, FieldPicker, StatStages, CountBox, CategoryBadge,
 } from "./PokemonModal";
-import { spriteUrl, displayName, chosenAbility, chosenItem } from "../../constants/projects/pokedex/dexData";
+import { spriteUrl, displayName, chosenAbility, chosenItem, CHAMPIONS_MOVE_BIT } from "../../constants/projects/pokedex/dexData";
 import { championsStats } from "../../constants/projects/pokedex/statMath";
-import { WEATHERS, COUNTED_MOVES } from "../../constants/projects/pokedex/damageCalc";
+import { WEATHERS, COUNTED_MOVES, damageSummary } from "../../constants/projects/pokedex/damageCalc";
 
-// The Test Space tab: two Pokémon side by side with the battle conditions between them,
-// and the damage each one's selected move does to the other.
+// The Test Space tab: two Pokémon side by side with the battle conditions between them.
+// Each learned move shows the damage it does to the other Pokémon.
 //
-// A side: { slug, build, boosts, moveIdx (the selected move's index in dex.moves), count }
-const emptySide = () => ({ slug: null, build: DEFAULT_BUILD, boosts: {}, moveIdx: null, count: null })
+// A side: { slug, build, boosts, counts ({ moveSlug: number } for moves like Beat Up) }
+const emptySide = () => ({ slug: null, build: DEFAULT_BUILD, boosts: {}, counts: {} })
 // Each side's conditions: its screens, then when it moved and whether it's burned
 const SIDE_CONDITIONS = [
     ["reflect", "Reflect"], ["lightScreen", "Light Screen"], ["auroraVeil", "Aurora Veil"],
@@ -29,7 +29,6 @@ export default function TestSpace({ dex, isMobile }) {
     const [sides, setSides] = useState([emptySide(), emptySide()])
     const [field, setField] = useState({ weather: null, terrain: null, doubles: false })
     const [screens, setScreens] = useState([{}, {}])   // screens[i]: side i's conditions (SIDE_CONDITIONS keys)
-    const [attacking, setAttacking] = useState(null)    // the side whose attack is being shown
     const [mobileSide, setMobileSide] = useState(0)     // phones: the side being shown
     const setSide = (i, change) => setSides((all) => all.map((s, j) => (j === i ? { ...s, ...change } : s)))
     // Megas are left out of the search; each side switches to its Mega with the Form dropdown
@@ -53,6 +52,16 @@ export default function TestSpace({ dex, isMobile }) {
         }
     })
 
+    // Damage side i's move does to the other side, or null when there's no other Pokémon
+    const damageOf = (i, move) => {
+        if (!battlers[i] || !battlers[1 - i]) return null
+        return {
+            summary: damageSummary(battlers[i], battlers[1 - i], move, {
+                doubles: field.doubles, weather: field.weather, terrain: field.terrain, screens: screens[1 - i], count: sides[i].counts[move.slug],
+            }),
+        }
+    }
+
     const sideColumn = (i) => (
         <Combatant
             key={i}
@@ -63,6 +72,7 @@ export default function TestSpace({ dex, isMobile }) {
             onPick={(slug) => setSides((all) => all.map((s, j) => (j === i ? { ...emptySide(), slug } : s)))}
             onClear={() => setSides((all) => all.map((s, j) => (j === i ? emptySide() : s)))}
             onChange={(change) => setSide(i, change)}
+            damageOf={(move) => damageOf(i, move)}
         />
     )
 
@@ -94,54 +104,13 @@ export default function TestSpace({ dex, isMobile }) {
         </div>
     )
 
-    // Above the conditions: "Attack <other> using <move>" for each side; picking one shows its damage
-    const moveOf = (i) => (sides[i].moveIdx != null ? dex.moves[sides[i].moveIdx] : null)
-    const canAttack = (i) => !!(battlers[i] && battlers[1 - i] && moveOf(i))
-    const showing = attacking != null && canAttack(attacking) ? attacking : null
-    const attackPanel = (
-        <div style={{ ...cardStyle, padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
-            {showing != null ? (
-                <>
-                    <TestResult
-                        move={moveOf(showing)}
-                        attacker={battlers[showing]}
-                        target={battlers[1 - showing].p}
-                        defender={battlers[1 - showing]}
-                        doubles={field.doubles}
-                        weather={field.weather}
-                        terrain={field.terrain}
-                        screens={screens[1 - showing]}
-                        count={sides[showing].count ?? undefined}
-                    />
-                    <OstrichButton {...buttonProps("light")} label="Go back to testing" onClick={() => setAttacking(null)} />
-                </>
-            ) : (
-                [0, 1].map((i) => {
-                    if (canAttack(i)) {
-                        return (
-                            <OstrichButton
-                                key={i}
-                                {...wrapping(buttonProps("dark", { height: "auto" }))}
-                                label={`Attack ${displayName(battlers[1 - i].p)} using ${moveOf(i).name}`}
-                                onClick={() => setAttacking(i)}
-                            />
-                        )
-                    }
-                    const hint = !battlers[i] ? `Pick ${SIDE_NAMES[i]}.` : !moveOf(i) ? `Select a move for ${displayName(battlers[i].p)}.` : `Pick ${SIDE_NAMES[1 - i]} to attack.`
-                    return <div key={i} style={{ fontSize: 13, color: muted, textAlign: "center" }}>{hint}</div>
-                })
-            )}
-        </div>
-    )
-
-    // Phones: the attack panel on top, then one Pokémon at a time with a tab bar to switch, then the conditions
+    // Phones: one Pokémon at a time with a tab bar to switch, then the conditions
     if (isMobile) {
         const names = [0, 1].map((i) => (battlers[i] ? displayName(battlers[i].p) : SIDE_NAMES[i]))
         // The same Pokémon on both sides: number the tabs so they stay apart
         const sideTitle = (i) => (names[0] === names[1] ? `${names[i]} (${i + 1})` : names[i])
         return (
             <div style={{ display: "flex", flexDirection: "column", gap: 16, fontFamily: font, color: text }}>
-                {attackPanel}
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                     <OstrichTabBar
                         {...tabBarProps}
@@ -165,17 +134,11 @@ export default function TestSpace({ dex, isMobile }) {
             color: text,
         }}>
             {sideColumn(0)}
-            <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-                {attackPanel}
-                {conditions}
-            </div>
+            {conditions}
             {sideColumn(1)}
         </div>
     )
 }
-
-// Long button labels ("Attack Garchomp using Stone Edge") wrap instead of running out of the column
-const wrapping = (props) => ({ ...props, labelStyle: { ...props.labelStyle, whiteSpace: "normal", textAlign: "center", lineHeight: 1.3 } })
 
 const fieldStyle = { width: "100%", maxWidth: 260, minHeight: 34 }
 
@@ -207,30 +170,25 @@ function Check({ label, on, onToggle }) {
     )
 }
 
-// One side: search for a Pokémon, then its picture, name, stat points, ability, item, stat stages and moves
-function Combatant({ title, dex, side, options, onPick, onClear, onChange }) {
+// One side: search for a Pokémon, then its picture, name, form, ability and item, its moves, stat stages, and stat points
+function Combatant({ title, dex, side, options, onPick, onClear, onChange, damageOf }) {
     const p = side.slug ? dex.bySlug.get(side.slug) : null
     const build = side.build
     const setBuild = (b) => onChange({ build: b })
 
     const moveset = (build.moves || []).map((slug) => dex.moves.findIndex((m) => m.slug === slug)).filter((i) => i >= 0)
-    // When only one move is learned it's selected for testing
-    const setMoveset = (indexes) => {
-        const change = { build: { ...build, moves: indexes.map((i) => dex.moves[i].slug) } }
-        if (indexes.length === 1 && side.moveIdx !== indexes[0]) Object.assign(change, { moveIdx: indexes[0], count: null })
-        onChange(change)
-    }
+    const setMoveset = (indexes) => setBuild({ ...build, moves: indexes.map((i) => dex.moves[i].slug) })
 
-    // Every move this Pokémon learns, for the Add move search
-    const moveOptions = useMemo(
-        () => (p ? [...new Set(p.moves.map(([idx]) => idx))].map((idx) => ({ value: idx, label: dex.moves[idx]?.name })).filter((o) => o.label).sort((x, y) => x.label.localeCompare(y.label)) : []),
-        [p, dex]
-    )
+    // The Pokémon Champions-legal moves this Pokémon learns, for the Add move search
+    const moveOptions = useMemo(() => {
+        if (!p) return []
+        const legal = new Set(p.moves.filter(([, bits]) => bits & CHAMPIONS_MOVE_BIT).map(([idx]) => idx))
+        return [...legal].map((idx) => ({ value: idx, label: dex.moves[idx]?.name })).filter((o) => o.label).sort((x, y) => x.label.localeCompare(y.label))
+    }, [p, dex])
     const ability = p ? chosenAbility(p, dex, build) : null
     // Form: the base Pokémon and its Megas (regional and other forms are picked in the search)
     const baseSlug = p ? p.slug.replace(/-mega(-.*)?$/, "") : null
     const forms = p ? dex.pokemon.filter((f) => f.slug === baseSlug || (f.isMega && f.slug.startsWith(`${baseSlug}-mega`))) : []
-    const move = side.moveIdx != null ? dex.moves[side.moveIdx] : null
 
     return (
         <div style={{ ...cardStyle, padding: 16, display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
@@ -282,14 +240,33 @@ function Combatant({ title, dex, side, options, onPick, onClear, onChange }) {
                         />
                     </div>
 
-                    <StatPlanner base={p.base} build={build} onChange={setBuild} />
+                    <SectionLabel>Moveset ({moveset.length}/{MOVESET_SIZE})</SectionLabel>
+                    {moveset.length === 0 && <div style={{ fontSize: 13, color: muted }}>No moves yet.</div>}
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                        {moveset.map((idx) => {
+                            const move = dex.moves[idx]
+                            return (
+                                <MoveRow
+                                    key={idx}
+                                    move={move}
+                                    damage={damageOf(move)}
+                                    count={side.counts[move.slug]}
+                                    onCount={(n) => onChange({ counts: { ...side.counts, [move.slug]: n } })}
+                                    onRemove={() => setMoveset(moveset.filter((i) => i !== idx))}
+                                />
+                            )
+                        })}
+                    </div>
 
                     <SectionLabel>Stat stages</SectionLabel>
-                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "12px 20px" }}>
+                    {/* The move search sits beside the stat stages when there's room, and drops below on narrow screens */}
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "12px 16px" }}>
                         <StatStages stages={side.boosts} onChange={(boosts) => onChange({ boosts })} />
-                        <div style={{ flex: "1 1 180px", minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+                        <div style={{ flex: "1 1 140px", minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
                             <span style={{ fontSize: 12, fontWeight: 700, color: muted }}>Add move</span>
-                            {moveset.length < MOVESET_SIZE ? (
+                            {moveOptions.length === 0 ? (
+                                <span style={{ fontSize: 13, color: muted }}>No Pokémon Champions moves</span>
+                            ) : moveset.length < MOVESET_SIZE ? (
                                 <SearchPicker
                                     options={moveOptions}
                                     selected={moveset}
@@ -302,24 +279,45 @@ function Combatant({ title, dex, side, options, onPick, onClear, onChange }) {
                         </div>
                     </div>
 
-                    <Moveset
-                        moves={moveset.map((i) => dex.moves[i])}
-                        indexes={moveset}
-                        selected={side.moveIdx}
-                        onSelect={(idx) => onChange({ moveIdx: idx, count: null })}
-                        onRemove={(idx) => {
-                            const left = moveset.filter((i) => i !== idx)
-                            if (side.moveIdx === idx && left.length !== 1) onChange({ moveIdx: null, count: null })
-                            setMoveset(left)
-                        }}
-                    />
-                    {move && COUNTED_MOVES[move.slug] && (
-                        <div style={{ marginTop: 10 }}>
-                            <CountBox slug={move.slug} value={side.count ?? COUNTED_MOVES[move.slug].min} onChange={(count) => onChange({ count })} />
-                        </div>
-                    )}
+                    <div style={{ marginTop: 8 }}>
+                        <StatPlanner base={p.base} build={build} onChange={setBuild} />
+                    </div>
                 </>
             )}
+        </div>
+    )
+}
+
+// One learned move: name, type and category, then its damage to the other Pokémon on the right
+function MoveRow({ move, damage, count, onCount, onRemove }) {
+    const r = damage?.summary
+    const range = (a, b, unit = "") => (a === b ? `${a}${unit}` : `${a}–${b}${unit}`)
+    let result = null
+    if (damage) {
+        if (move.cat === "status") result = <span style={{ color: muted }}>—</span>
+        else if (!r) result = <span style={{ color: muted }}>Varies</span>
+        else if (r.effectiveness === 0) result = <span style={{ color: muted, fontWeight: 700 }}>No effect</span>
+        else {
+            result = (
+                <>
+                    <span style={{ fontWeight: 800, fontSize: 14 }}>{range(r.min, r.max)}</span>
+                    <span style={{ fontSize: 12, color: muted }}>{range(r.minPct, r.maxPct, "%")}{r.spreadHit ? " · spread" : ""}{r.hits > 1 ? ` · ${r.hits} hits` : ""}</span>
+                </>
+            )
+        }
+    }
+    return (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 6px 8px 10px", border: `1px solid ${line}`, borderRadius: 8, backgroundColor: card }}>
+            <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
+                <span style={{ fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{move.name}</span>
+                <span style={{ display: "flex", gap: 6 }}>
+                    {move.type && <TypeBadge type={r?.type || move.type} small />}
+                    <CategoryBadge cat={move.cat} />
+                </span>
+                {COUNTED_MOVES[move.slug] && <CountBox slug={move.slug} value={count ?? COUNTED_MOVES[move.slug].min} onChange={onCount} />}
+            </div>
+            {result && <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, textAlign: "right", whiteSpace: "nowrap" }}>{result}</div>}
+            <OstrichButton {...buttonProps("ghost", { padding: "2px 8px", fontSize: 14 })} label="×" aria-label={`Unlearn ${move.name}`} onClick={onRemove} />
         </div>
     )
 }

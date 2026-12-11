@@ -213,7 +213,7 @@ const CATEGORY_STYLE = {
     special: { bg: "#dde7fd", fg: "#2c55b8", label: "Special" },
     status: { bg: "#e9eaf0", fg: "#555a70", label: "Status" },
 }
-function CategoryBadge({ cat }) {
+export function CategoryBadge({ cat }) {
     const c = CATEGORY_STYLE[cat]
     if (!c) return <span style={{ color: muted }}>—</span>
     return (

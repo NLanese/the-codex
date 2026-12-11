@@ -491,7 +491,7 @@ export default function Pokedex() {
         <OstrichTheme theme={POKEDEX_THEME}>
             <div style={{ fontFamily: font, color: text, backgroundColor: "#eef1f8", minHeight: "100vh" }}>
                 <div style={{ maxWidth: 1400, margin: "0 auto", padding: "40px 2.5% 110px", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
-                    {renderHeader()}
+                    {!showTest && renderHeader()}
                     <div>{renderBody()}</div>
                     <div style={{ fontSize: 12, color: muted, textAlign: "center" }}>
                         Data from PokéAPI{dex?.generatedAt ? `, synced ${new Date(dex.generatedAt).toLocaleDateString()}` : ""}.
