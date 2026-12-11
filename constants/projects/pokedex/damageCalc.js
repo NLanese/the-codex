@@ -3,7 +3,7 @@
 // Covers: the base formula, the random roll (85-100%), STAB, type effectiveness, and the
 // abilities and held items below that change damage, Doubles spread damage, weather and stat
 // stages (with Unaware), terrain, screens, Friend Guard, Helping Hand, Dig/Dive/Fly targets, burn, paralysis, poison, Speed
-// (Electro Ball, Gyro Ball), move order, Gravity, Wonder Room and critical hits.
+// (Electro Ball, Gyro Ball), move order, Gravity, Wonder Room, critical hits, and Psychic Terrain blocking priority.
 
 import { defensiveMatchups } from "./typeChart"
 
@@ -312,6 +312,17 @@ function missesHidden(screens, move, atkAbility, defAbility) {
     const where = Object.keys(REACHES_HIDDEN).find((w) => screens?.[w])
     return !!where && !REACHES_HIDDEN[where].has(move.slug)
 }
+// Priority attacks (the move data has no priority field). Grassy Glide is left out: it only has
+// priority in Grassy Terrain, which can't be up at the same time as Psychic Terrain.
+const PRIORITY_MOVES = new Set([
+    "quick-attack", "aqua-jet", "bullet-punch", "ice-shard", "mach-punch", "shadow-sneak", "sucker-punch", "vacuum-wave",
+    "extreme-speed", "fake-out", "first-impression", "accelerock", "water-shuriken", "jet-punch", "thunderclap", "feint",
+    "upper-hand", "zippy-zap",
+])
+// Gale Wings (Flying moves, at full HP, which the Test Space assumes) and Triage (draining moves) add priority
+const hasPriority = (move, atkAbility) =>
+    PRIORITY_MOVES.has(move.slug) || (atkAbility === "galewings" && move.type === "flying") || (atkAbility === "triage" && move.tags.includes("heal"))
+
 const hiddenDamage = (screens, move) =>
     Object.keys(HITS_HIDDEN).some((where) => screens?.[where] && HITS_HIDDEN[where].has(move.slug)) ? 8192 : null
 
@@ -440,6 +451,10 @@ export function damageRolls(attacker, defender, move, {
 
     // A target mid-Dig, Dive or Fly can only be hit by a few moves
     if (missesHidden(screens, m, atkAbility, defAbility)) return { rolls: Array(16).fill(0), effectiveness: null, missed: true, type: m.type }
+    // Psychic Terrain shields a grounded target from priority attacks
+    if (terrain === "psychic" && hasPriority(m, atkAbility) && isGrounded(defender, gravity)) {
+        return { rolls: Array(16).fill(0), effectiveness: null, missed: true, blocked: true, type: m.type }
+    }
 
     // Under Gravity a Flying type takes Ground moves as if it had only its other type
     const grounding = gravity && m.type === "ground"

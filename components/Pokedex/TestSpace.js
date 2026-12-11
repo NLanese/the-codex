@@ -495,7 +495,7 @@ function MoveRow({ move, damage, count, onCount, onRemove }) {
             result = (
                 <>
                     <span style={{ fontWeight: 800, fontSize: 14 }}>{range(r.minPct, r.maxPct, "%")}</span>
-                    <span style={{ fontSize: 12, color: muted }}>{range(r.min, r.max)}{r.missed ? " · misses" : ""}{r.spreadHit ? " · spread" : ""}{r.hits > 1 ? ` · ${r.hits} hits` : ""}</span>
+                    <span style={{ fontSize: 12, color: muted }}>{range(r.min, r.max)}{r.blocked ? " · blocked" : r.missed ? " · misses" : ""}{r.spreadHit ? " · spread" : ""}{r.hits > 1 ? ` · ${r.hits} hits` : ""}</span>
                 </>
             )
         }
