@@ -9,7 +9,7 @@ import { tokenState, tabBarState, directoryDataState } from "../../jotai/atoms";
 import { useRouter } from "next/router";
 
 // Components
-import { OstrichTabBar } from "@ostrich_development/ostrich-components";
+import { OstrichTabBar, OstrichButton } from "@ostrich_development/ostrich-components";
 
 // Constants
 import { guestTabs, userTabs, basicsTabs, portfolioTabs } from "../../constants/tabBars";
@@ -221,6 +221,10 @@ export const HeaderBar = ({
         if (!tabs || tabs == []){
             return
         }
+        // Phones: a hamburger button that opens the tabs in a side menu
+        else if (isMobile){
+            return <MobileMenu tabs={tabs} activeTab={activeTabBar} colors={barColors} />
+        }
         else{
             return(
                 <OstrichTabBar 
@@ -251,11 +255,7 @@ export const HeaderBar = ({
                     borderLeft: `1px solid ${barColors.border}`, borderRight: `1px solid ${barColors.border}`,
                     backgroundColor: barBg, color: "#efefef",
                     borderRadius: 0, padding: 0,
-                    // Phones: each tab only as wide as its name, and the bar swipes sideways
-                    ...(isMobile ? {flex: '0 0 auto', width: 'auto', minWidth: 'max-content', padding: '0 16px'} : {}),
                 }}
-                tabListStyle={isMobile ? {overflowX: 'auto', flexWrap: 'nowrap', scrollbarWidth: 'none', backgroundColor: barBg} : undefined}
-                labelStyle={isMobile ? {whiteSpace: 'nowrap'} : undefined}
                 hoverTabStyle={{
                     backgroundColor: barBg, 
                     color: barAccent
@@ -276,4 +276,127 @@ export const HeaderBar = ({
     }
 
     return MAIN()    
+}
+
+
+// Three white lines, for the hamburger button
+const HAMBURGER_ICON = "data:image/svg+xml;utf8," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>'
+)
+
+// Phones: the header is a bar with a hamburger button and the current tab's name. The button opens
+// the tabs in a menu that slides in from the left; tabs with a dropdown list their drawers under a toggle.
+function MobileMenu({ tabs, activeTab, colors }) {
+    const [open, setOpen] = useState(false)
+    const [expanded, setExpanded] = useState(null)   // title of the tab whose drawers are showing
+    const accent = colors.accent
+    const activeText = colors.activeText || accent
+
+    // Escape closes the menu, and the page behind it doesn't scroll while it's open
+    useEffect(() => {
+        if (!open) return
+        const onKey = (e) => e.key === "Escape" && setOpen(false)
+        const overflow = document.body.style.overflow
+        document.body.style.overflow = "hidden"
+        window.addEventListener("keydown", onKey)
+        return () => {
+            document.body.style.overflow = overflow
+            window.removeEventListener("keydown", onKey)
+        }
+    }, [open])
+
+    const choose = (action) => {
+        setOpen(false)
+        action?.()
+    }
+    // A drawer is a title, or { title, onClick, manualOnClick } that handles its own click
+    const drawerTitle = (d) => (typeof d === "string" ? d : d?.title)
+    const pickDrawer = (tab, d) => choose(() => (typeof d === "object" && d?.manualOnClick ? d.onClick?.() : tab.dropdown?.onDrawerClick?.(drawerTitle(d))))
+
+    // Labels centred in their row, with room above and below so they don't touch the dividers
+    const itemStyle = { width: "100%", minHeight: 52, height: "auto", margin: 0, padding: "12px 20px", boxSizing: "border-box", borderRadius: 0, display: "flex", alignItems: "center", justifyContent: "flex-start", backgroundColor: "transparent", border: "none", boxShadow: "none" }
+    const itemLabel = (on) => ({ fontFamily: "Gilroy", fontSize: 17, fontWeight: on ? 700 : 500, color: on ? activeText : "white", textAlign: "left", whiteSpace: "normal" })
+
+    return (
+        <>
+            <div style={{
+                position: "sticky", top: 0, zIndex: 100, height: 55, marginBottom: 20, display: "flex", alignItems: "center", gap: 6,
+                backgroundColor: colors.background, boxShadow: "5px 10px 15px 5px rgba(40, 40, 40, 0.4)", padding: "0 8px", boxSizing: "border-box",
+            }}>
+                <OstrichButton
+                    imgSrc={HAMBURGER_ICON}
+                    imgOnly
+                    imageStyle={{ width: 26, height: 26 }}
+                    aria-label="Open menu"
+                    aria-expanded={open}
+                    onClick={() => setOpen(true)}
+                    hoverDarken={0}
+                    style={{ width: 44, height: 44, minHeight: 0, margin: 0, padding: 0, borderRadius: 8, backgroundColor: "transparent", border: "none", boxShadow: "none", display: "flex", alignItems: "center", justifyContent: "center" }}
+                />
+                <span style={{ fontFamily: "Gilroy", fontSize: 18, fontWeight: 700, color: activeText, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {tabs.find((t) => t.title === activeTab)?.title || ""}
+                </span>
+            </div>
+
+            {/* Backdrop, then the menu itself */}
+            <div
+                onClick={() => setOpen(false)}
+                style={{ position: "fixed", inset: 0, zIndex: 1000, backgroundColor: "rgba(10, 5, 30, 0.5)", opacity: open ? 1 : 0, pointerEvents: open ? "auto" : "none", transition: "opacity 200ms" }}
+            />
+            <nav
+                aria-label="Menu"
+                aria-hidden={!open}
+                style={{
+                    position: "fixed", top: 0, bottom: 0, left: 0, zIndex: 1001, width: "min(300px, 85vw)", overflowY: "auto",
+                    backgroundColor: colors.background, boxShadow: "4px 0 20px rgba(0, 0, 0, 0.35)",
+                    transform: open ? "translateX(0)" : "translateX(-105%)", transition: "transform 220ms ease",
+                    visibility: open ? "visible" : "hidden",
+                }}
+            >
+                <div style={{ display: "flex", justifyContent: "flex-end", padding: "6px 8px" }}>
+                    <OstrichButton
+                        label="✕"
+                        aria-label="Close menu"
+                        onClick={() => setOpen(false)}
+                        hoverDarken={0}
+                        style={{ width: 44, height: 44, minHeight: 0, margin: 0, padding: 0, backgroundColor: "transparent", border: "none", boxShadow: "none" }}
+                        labelStyle={{ color: "white", fontSize: 20, fontFamily: "Gilroy" }}
+                    />
+                </div>
+                {tabs.map((tab) => {
+                    const on = tab.title === activeTab
+                    const drawers = tab.dropdown?.drawers || []
+                    const showing = expanded === tab.title
+                    return (
+                        <div key={tab.title} style={{ borderLeft: `4px solid ${on ? accent : "transparent"}`, borderTop: "1px solid rgba(255, 255, 255, 0.12)" }}>
+                            <div style={{ display: "flex", alignItems: "center" }}>
+                                <OstrichButton label={tab.title} onClick={() => choose(tab.onClick)} hoverDarken={0} style={itemStyle} labelStyle={itemLabel(on)} />
+                                {drawers.length > 0 && (
+                                    <OstrichButton
+                                        label={showing ? "▴" : "▾"}
+                                        aria-label={`${showing ? "Hide" : "Show"} ${tab.title} pages`}
+                                        aria-expanded={showing}
+                                        onClick={() => setExpanded(showing ? null : tab.title)}
+                                        hoverDarken={0}
+                                        style={{ width: 48, minWidth: 48, height: 52, minHeight: 0, margin: 0, padding: 0, borderRadius: 0, display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: "transparent", border: "none", boxShadow: "none" }}
+                                        labelStyle={{ color: "white", fontSize: 16 }}
+                                    />
+                                )}
+                            </div>
+                            {showing && drawers.map((d) => (
+                                <OstrichButton
+                                    key={drawerTitle(d)}
+                                    label={drawerTitle(d)}
+                                    onClick={() => pickDrawer(tab, d)}
+                                    hoverDarken={0}
+                                    style={{ ...itemStyle, minHeight: 44, padding: "10px 20px 10px 36px" }}
+                                    labelStyle={{ ...itemLabel(false), fontSize: 15, color: "rgba(255, 255, 255, 0.85)" }}
+                                />
+                            ))}
+                        </div>
+                    )
+                })}
+            </nav>
+        </>
+    )
 }

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { OstrichButton, OstrichSelectionBox } from "@ostrich_development/ostrich-components";
-import { buttonProps, cardStyle, SectionHeading, SectionLabel, Types, ink, muted, text, card, font } from "./pokedexTheme";
+import { OstrichButton, OstrichSelectionBox, OstrichTabBar } from "@ostrich_development/ostrich-components";
+import { buttonProps, tabBarProps, cardStyle, SectionHeading, SectionLabel, Types, ink, muted, text, card, font } from "./pokedexTheme";
 import SearchPicker from "./SearchPicker";
 import StatPlanner from "./StatPlanner";
 import ItemPicker from "./ItemPicker";
@@ -30,6 +30,7 @@ export default function TestSpace({ dex, isMobile }) {
     const [field, setField] = useState({ weather: null, terrain: null, doubles: false })
     const [screens, setScreens] = useState([{}, {}])   // screens[i]: side i's conditions (SIDE_CONDITIONS keys)
     const [attacking, setAttacking] = useState(null)    // the side whose attack is being shown
+    const [mobileSide, setMobileSide] = useState(0)     // phones: the side being shown
     const setSide = (i, change) => setSides((all) => all.map((s, j) => (j === i ? { ...s, ...change } : s)))
     // Megas are left out of the search; each side switches to its Mega with the Form dropdown
     const pokemonOptions = useMemo(() => dex.pokemon.filter((p) => !p.isMega).map((p) => ({ value: p.slug, label: p.label })), [dex])
@@ -133,10 +134,31 @@ export default function TestSpace({ dex, isMobile }) {
         </div>
     )
 
+    // Phones: the attack panel on top, then one Pokémon at a time with a tab bar to switch, then the conditions
+    if (isMobile) {
+        const names = [0, 1].map((i) => (battlers[i] ? displayName(battlers[i].p) : SIDE_NAMES[i]))
+        // The same Pokémon on both sides: number the tabs so they stay apart
+        const sideTitle = (i) => (names[0] === names[1] ? `${names[i]} (${i + 1})` : names[i])
+        return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 16, fontFamily: font, color: text }}>
+                {attackPanel}
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    <OstrichTabBar
+                        {...tabBarProps}
+                        tabs={[0, 1].map((i) => ({ title: sideTitle(i), onClick: () => setMobileSide(i) }))}
+                        value={sideTitle(mobileSide)}
+                    />
+                    {sideColumn(mobileSide)}
+                </div>
+                {conditions}
+            </div>
+        )
+    }
+
     return (
         <div style={{
             display: "grid",
-            gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "minmax(0, 1fr) minmax(240px, 280px) minmax(0, 1fr)",
+            gridTemplateColumns: "minmax(0, 1fr) minmax(240px, 280px) minmax(0, 1fr)",
             gap: 16,
             alignItems: "start",
             fontFamily: font,
