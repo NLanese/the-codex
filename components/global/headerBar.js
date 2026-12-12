@@ -146,13 +146,13 @@ export const HeaderBar = ({
                     title: "Battle Data",
                     onClick: (() => setActiveTabBar("Battle Data"))
                 },
-                {
-                    title: "Back to Projects",
-                    onClick: (() => {
-                        setActiveTabBar("Ongoing Projects")
-                        router.push("/showcases/projects/menu")
-                    })
-                }
+                // {
+                //     title: "Back to Projects",
+                //     onClick: (() => {
+                //         setActiveTabBar("Ongoing Projects")
+                //         router.push("/showcases/projects/menu")
+                //     })
+                // }
             ]
         }
 
