@@ -180,6 +180,16 @@ export const PROJECTS = [
         route: "/showcases/projects/dungeondash",
     },
     {
+        id: "glyphlings",
+        group: "workshop",
+        title: "Glyphlings",
+        image: `${ICONS}/GlyphlingsImg.png`, fit: "cover",
+        blurb: "A 2v2 creature-battling game built in Unity. Build a team of Glyph Tablets and battle a CPU or a friend in your browser.",
+        tags: ["Unity", "C#", "WebGL"],
+        status: "beta",
+        route: "/showcases/projects/glyphlings",
+    },
+    {
         id: "wanderer",
         group: "workshop",
         title: "Wanderer",
