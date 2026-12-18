@@ -379,3 +379,41 @@ enum MATCH_TYPE {
   KOTH
   DOMINATION
 }
+
+////////////////
+// GLYPHLINGS //
+////////////////
+
+// A private online room. The host makes it and shares the code; one guest joins with it.
+model GlyphlingsRoom {
+  id         Int      @id @default(autoincrement())
+  code       String   @unique @db.VarChar(8)
+  hostToken  String   @db.VarChar(64)
+  guestToken String?  @db.VarChar(64)
+  version    String   @db.VarChar(64)   // both players must run the same build
+  seed       Int
+  hostTeam   String?  @db.Text
+  guestTeam  String?  @db.Text
+  leftSide   Int?                       // 0 or 1 once someone leaves
+  lastSeq    Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  inputs GlyphlingsInput[]
+
+  @@index([updatedAt])
+}
+
+// One player's choice for one decision of the battle (hidden until the other player's is in too).
+model GlyphlingsInput {
+  id        Int            @id @default(autoincrement())
+  roomId    Int
+  room      GlyphlingsRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  seq       Int
+  side      Int
+  data      String         @db.Text
+  createdAt DateTime       @default(now())
+
+  @@unique([roomId, seq, side])
+  @@index([roomId])
+}
