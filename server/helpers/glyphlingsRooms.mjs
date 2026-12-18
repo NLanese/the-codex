@@ -196,6 +196,10 @@ export async function handleRoomRequest(db, req, res) {
     } catch (e) {
         if (e instanceof RoomError) return res.status(e.status).json({ ok: false, error: e.message });
         console.error("Glyphlings rooms:", e);
-        return res.status(500).json({ ok: false, error: "The server had a problem. Try again in a moment." });
+        // Say what kind of problem it was (never anything secret: connection strings are cut out).
+        const kind = (e && (e.code || e.errorCode || e.name)) || "unknown";
+        const first = String((e && e.message) || "").split("\n").map((l) => l.trim()).filter(Boolean).pop() || "";
+        const detail = first.replace(/mysql:\/\/\S+/gi, "[database address]").slice(0, 160);
+        return res.status(500).json({ ok: false, error: "The server had a problem: " + kind + (detail ? " - " + detail : ""), detail });
     }
 }
