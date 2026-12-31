@@ -108,6 +108,6 @@ export const GALLERY = [
 export const SOCIALS = [
     { id: "instagram", platform: "Instagram", handle: "arapahoeyr", url: "https://www.instagram.com/arapahoeyr/", color: "#E1306C" },
     { id: "facebook", platform: "Facebook", handle: "Arapahoe County Republicans", url: "https://www.facebook.com/groups/5331134484/", color: "#1877F2" },
-    { id: "x", platform: "X (Twitter)", handle: "", url: "", color: "#000000" },
+    { id: "x", platform: "X (Twitter)", handle: "@arapahoeYRs", url: "https://x.com/arapahoeYRs", color: "#000000" },
     { id: "email", platform: "Email", handle: "YRS.Arapahoe@gmail.com", url: "mailto:YRS.Arapahoe@gmail.com", color: "#BF0A30" },
 ]

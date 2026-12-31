@@ -194,19 +194,19 @@ export default function ArapahoeYoungRepublicans() {
         const next = upcoming[0]
         return (
             <div style={{ display: "grid", gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "minmax(0, 1.3fr) minmax(0, 1fr)", gap: 16 }}>
-                <Panel>
+                {next ? <Panel>
                     <SectionHeading>Next up</SectionHeading>
-                    {next ? <EventCard event={next} /> : <EmptyNote>No upcoming events yet. Check back soon.</EmptyNote>}
+                        <EventCard event={next} />
                     <OstrichButton {...buttonProps("blue", { marginTop: 16, alignSelf: "flex-start" })} label="See the full calendar" onClick={() => setCurrentTab(CALENDAR)} />
-                </Panel>
+                </Panel> : null }
 
-                <Panel>
+                {/* <Panel>
                     <SectionHeading>About</SectionHeading>
                     {ORG.about.map((p, i) => (
                         <p key={i} style={{ margin: i ? "10px 0 0" : 0, fontSize: 15, lineHeight: 1.5, color: text }}>{p}</p>
                     ))}
                     <OstrichButton {...buttonProps("red", { marginTop: 16, alignSelf: "flex-start" })} label="Find us online" onClick={() => setCurrentTab(SOCIALS_TAB)} />
-                </Panel>
+                </Panel> */}
 
                 {upcoming.length > 1 && (
                     <Panel style={{ gridColumn: "1 / -1" }}>
