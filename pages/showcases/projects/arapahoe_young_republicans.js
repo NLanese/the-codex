@@ -13,7 +13,7 @@ import { OstrichTheme, OstrichButton, OstCard, OstrichCalendar, OstrichTabBar } 
 // Hub
 import BudgetTab from "../../../components/ArapahoeYR/BudgetTab";
 import useViewport from "../../../constants/functions/useViewport";
-import { ORG, EVENTS, SOCIALS, GALLERY } from "../../../constants/projects/arapahoe_yr/hubData";
+import { ORG, EVENTS, SOCIALS, GALLERY, PRIORITIES, JOIN_EMAIL } from "../../../constants/projects/arapahoe_yr/hubData";
 import {
     AYR_THEME, flagBlue, flagBlueDeep, flagRed, flagGold, white, text, muted, line, wash, font,
     buttonProps, Panel, FlagStripe, SectionHeading,
@@ -204,6 +204,63 @@ export default function ArapahoeYoungRepublicans() {
                         </div>
                     </Panel>
                 )}
+
+                <div style={{ gridColumn: "1 / -1" }}>{renderPriorities()}</div>
+            </div>
+        )
+    }
+
+    // One priority area: navy header bar with a red edge, then red-dot bullets
+    function PriorityCard({ area }) {
+        const twoCols = area.wide && !isMobile
+        return (
+            <OstCard rounded noShadow style={{
+                gridColumn: area.wide ? "1 / -1" : undefined, margin: 0, padding: 0, overflow: "hidden", borderRadius: 12,
+                backgroundColor: wash, cursor: "default", boxShadow: "0 3px 10px rgba(0, 40, 104, 0.07)",
+            }}>
+                <div style={{ backgroundColor: flagBlue, borderLeft: `6px solid ${flagRed}`, padding: isMobile ? "12px 14px" : "14px 18px" }}>
+                    <h3 style={{ margin: 0, fontSize: isMobile ? 18 : 21, fontWeight: 800, color: white }}>{area.title}</h3>
+                </div>
+                <ul style={{
+                    listStyle: "none", margin: 0, padding: isMobile ? "14px 14px 16px" : "16px 20px 18px",
+                    display: "grid", gridTemplateColumns: twoCols ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)", gap: "10px 28px",
+                }}>
+                    {area.items.map((item) => (
+                        <li key={item} style={{ display: "flex", gap: 10, alignItems: "baseline", fontSize: 15, lineHeight: 1.4, color: text }}>
+                            <span aria-hidden style={{ width: 7, height: 7, borderRadius: 7, backgroundColor: flagRed, flexShrink: 0, transform: "translateY(-2px)" }} />
+                            <span>{item}</span>
+                        </li>
+                    ))}
+                </ul>
+            </OstCard>
+        )
+    }
+
+    function renderPriorities() {
+        return (
+            <div style={{ display: "grid", gap: 16 }}>
+                <div style={{ marginTop: 8 }}>
+                    <div style={{ color: flagBlue, fontSize: 13, fontWeight: 800, letterSpacing: 1.2, textTransform: "uppercase" }}>{ORG.name}</div>
+                    <h2 style={{ margin: "4px 0 8px", fontSize: isMobile ? 26 : 32, fontWeight: 800, color: text }}>Chapter Priorities & Goals</h2>
+                    <div aria-hidden style={{ width: 90, height: 4, borderRadius: 4, backgroundColor: flagRed }} />
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))", gap: 16 }}>
+                    {PRIORITIES.map((area) => <PriorityCard key={area.id} area={area} />)}
+                </div>
+
+                {/* Join Today */}
+                <OstCard rounded noShadow style={{
+                    margin: 0, padding: isMobile ? "18px 18px" : "22px 26px", borderRadius: 12, backgroundColor: flagBlue, cursor: "default",
+                    borderLeft: `6px solid ${flagRed}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap",
+                }}>
+                    <div>
+                        <div style={{ fontSize: isMobile ? 24 : 30, fontWeight: 800, color: white }}>Join Today!</div>
+                        <div style={{ fontSize: 16, color: white, opacity: 0.9, marginTop: 2 }}>{JOIN_EMAIL}</div>
+                    </div>
+                    <OstrichButton {...buttonProps("gold", { padding: "10px 20px", fontSize: 15 })} label="Email us"
+                        onClick={() => { window.location.href = `mailto:${JOIN_EMAIL}` }} />
+                </OstCard>
             </div>
         )
     }
