@@ -34,58 +34,65 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 // Helpers //
 /////////////
 
-const pad = (n) => String(n).padStart(2, "0")
-const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+    const pad = (n) => String(n).padStart(2, "0")
+    const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
-// "2027-01-14" -> local Date (not UTC, so the day never shifts)
-function parseDate(key) {
-    const [y, m, d] = String(key).split("-").map(Number)
-    return new Date(y, (m || 1) - 1, d || 1)
-}
+    // "2027-01-14" -> local Date (not UTC, so the day never shifts)
+    function parseDate(key) {
+        const [y, m, d] = String(key).split("-").map(Number)
+        return new Date(y, (m || 1) - 1, d || 1)
+    }
 
-function longDate(key) {
-    return parseDate(key).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })
-}
+    // Full Readable Date
+    function longDate(key) {
+        return parseDate(key).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })
+    }
 
-const openLink = (url) => window.open(url, "_blank", "noopener,noreferrer")
+    const openLink = (url) => window.open(url, "_blank", "noopener,noreferrer")
 
 ////////////////
 // Components //
 ////////////////
 
-// Date tile + title, time, place, description and an RSVP button
-function EventCard({ event }) {
-    const d = parseDate(event.date)
-    return (
-        <div style={{ display: "flex", gap: 14, alignItems: "flex-start", padding: "10px 0" }}>
-            <OstCard rounded noShadow style={{ width: 58, minWidth: 58, margin: 0, padding: 0, overflow: "hidden", textAlign: "center", border: `1px solid ${line}`, cursor: "default" }}>
-                <div style={{ backgroundColor: flagRed, color: white, fontSize: 11, fontWeight: 800, letterSpacing: 1, padding: "3px 0" }}>
-                    {MONTHS[d.getMonth()].slice(0, 3).toUpperCase()}
+    // Date tile + title, time, place, description and an RSVP button
+    function EventCard({ event }) {
+        const d = parseDate(event.date)
+        return (
+            <div style={{ display: "flex", gap: 14, alignItems: "flex-start", padding: "10px 0" }}>
+                <OstCard rounded noShadow style={{ width: 58, minWidth: 58, margin: 0, padding: 0, overflow: "hidden", textAlign: "center", border: `1px solid ${line}`, cursor: "default" }}>
+                    <div style={{ backgroundColor: flagRed, color: white, fontSize: 11, fontWeight: 800, letterSpacing: 1, padding: "3px 0" }}>
+                        {MONTHS[d.getMonth()].slice(0, 3).toUpperCase()}
+                    </div>
+                    <div style={{ fontSize: 24, fontWeight: 800, color: flagBlue, padding: "4px 0 6px" }}>{d.getDate()}</div>
+                </OstCard>
+                <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 17, fontWeight: 800, color: text }}>{event.title}</div>
+                    <div style={{ fontSize: 13, color: muted, marginTop: 2 }}>
+                        {[longDate(event.date), event.time, event.location].filter(Boolean).join(" · ")}
+                    </div>
+                    {event.description && <div style={{ fontSize: 14, color: text, marginTop: 6, lineHeight: 1.45 }}>{event.description}</div>}
+                    {event.link && (
+                        <OstrichButton {...buttonProps("red", { marginTop: 8, padding: "6px 12px", alignSelf: "flex-start" })} label="Details / RSVP →" onClick={() => openLink(event.link)} />
+                    )}
                 </div>
-                <div style={{ fontSize: 24, fontWeight: 800, color: flagBlue, padding: "4px 0 6px" }}>{d.getDate()}</div>
-            </OstCard>
-            <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 17, fontWeight: 800, color: text }}>{event.title}</div>
-                <div style={{ fontSize: 13, color: muted, marginTop: 2 }}>
-                    {[longDate(event.date), event.time, event.location].filter(Boolean).join(" · ")}
-                </div>
-                {event.description && <div style={{ fontSize: 14, color: text, marginTop: 6, lineHeight: 1.45 }}>{event.description}</div>}
-                {event.link && (
-                    <OstrichButton {...buttonProps("red", { marginTop: 8, padding: "6px 12px", alignSelf: "flex-start" })} label="Details / RSVP →" onClick={() => openLink(event.link)} />
-                )}
             </div>
-        </div>
-    )
-}
+        )
+    }
 
-function EmptyNote({ children }) {
-    return (
-        <OstCard rounded noShadow style={{ backgroundColor: wash, border: `1px dashed ${line}`, borderRadius: 12, padding: "18px 16px", margin: 0, color: muted, fontSize: 14, textAlign: "center", cursor: "default" }}>
-            {children}
-        </OstCard>
-    )
-}
+    // Cards a given element child
+    function EmptyNote({ children }) {
+        return (
+            <OstCard rounded noShadow style={{ backgroundColor: wash, border: `1px dashed ${line}`, borderRadius: 12, padding: "18px 16px", margin: 0, color: muted, fontSize: 14, textAlign: "center", cursor: "default" }}>
+                {children}
+            </OstCard>
+        )
+    }
 
+
+
+////////////////////
+// Main Component //
+////////////////////
 export default function ArapahoeYoungRepublicans() {
 
     ///////////
@@ -95,10 +102,15 @@ export default function ArapahoeYoungRepublicans() {
     // Header tab bar (see components/global/headerBar.js)
     const [, setDirectory] = useAtom(directoryDataState)
     const [currentTab, setCurrentTab] = useAtom(tabBarState)
+
+    // On Init
     useEffect(() => {
         setDirectory("ArapahoeYR")
         setCurrentTab(HOME)
+        setToday(dateKey(new Date())) 
+        if (document.getElementById("__next")) ReactModal.setAppElement("#__next")
     }, [])
+
 
     const router = useRouter()
     const { width } = useViewport()
@@ -115,7 +127,8 @@ export default function ArapahoeYoungRepublicans() {
 
     // Set on the client so the server render matches
     const [today, setToday] = useState(null)
-    useEffect(() => { setToday(dateKey(new Date())) }, [])
+   
+    // Finds any upcoming Events to display
     const upcoming = useMemo(() => (today ? sorted.filter((e) => e.date >= today) : []), [sorted, today])
 
     // The day picked on the calendar (only days with events can be clicked)
@@ -126,11 +139,9 @@ export default function ArapahoeYoungRepublicans() {
     // Gallery: which photo is open full size (index into photos), or null
     const photos = useMemo(() => GALLERY.filter((p) => p && p.src), [GALLERY])
     const [openPhoto, setOpenPhoto] = useState(null)
-    useEffect(() => {
-        if (document.getElementById("__next")) ReactModal.setAppElement("#__next")
-    }, [])
+
+
     // Carousel: current slide, paused while the mouse is over it or a photo is open
-    // `slide` is always wrapped into 0..photos.length-1, so it loops and can never run past the end
     const wrap = (i) => (photos.length ? ((i % photos.length) + photos.length) % photos.length : 0)
     const [rawSlide, setSlide] = useState(0)
     const slide = wrap(rawSlide)
@@ -142,6 +153,7 @@ export default function ArapahoeYoungRepublicans() {
         return () => clearInterval(timer)
     }, [view, photos.length, paused, openPhoto, slide])
 
+    // Listens to Photo Change 
     const stepPhoto = (by) => setOpenPhoto((i) => (i === null ? i : wrap(wrap(i) + by)))
     useEffect(() => {
         if (openPhoto === null) return

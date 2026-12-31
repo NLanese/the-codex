@@ -42,7 +42,7 @@ function Bar({ label, amount, max, color, height = 14, bold = false, note }) {
     )
 }
 
-// Blend two hex colours: t = 0 gives a, t = 1 gives b
+// Blend two hex colours: Lower t means stronger A color, higher t means stronger B
 function mix(a, b, t) {
     const n = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
     const [x, y] = [n(a), n(b)]
@@ -93,8 +93,6 @@ function StackedBar({ label, total, segments, dark, light, height = 34 }) {
                                 backgroundColor: p.color, cursor: "pointer", flexShrink: 0,
                                 boxShadow: i ? `inset 1px 0 0 ${white}` : "none", transition: "background-color 0.15s",
                             }}
-                            // Ostrich darkens a clickable card on hover unless hoverStyle sets a colour: lighten instead,
-                            // and keep the piece full size when pressed (OstCard's default press shrinks it)
                             hoverStyle={{ backgroundColor: mix(p.color, "#ffffff", 0.3) }}
                             pressedStyle={{ transform: "scale(1)" }}
                         />
